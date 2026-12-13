@@ -10,7 +10,13 @@
 
 黑灯工厂 (Black-light Factory) is a **human-AI collaborative software generation system** — orchestrate multiple specialized AI Agents in a pipeline from requirements to delivery. It implements the **Harness Engineering** philosophy: humans own strategic decisions, AI Agents handle execution and review.
 
-**47 skills** covering the full E2E pipeline (v2), including package lifecycle and requirement-change propagation, following acceptance-driven development with a strict TDD iron law (no failing test, no production code).
+**49 skills** covering the full E2E pipeline (v2), including package lifecycle and requirement-change propagation, following acceptance-driven development with a strict TDD iron law (no failing test, no production code).
+
+The loop is explicit: every acceptance criterion is covered by a registered case
+(`sw-traceability`), every escaped defect becomes a tracked issue with a guard case that fails
+before the fix and passes after it (`sw-issue-manager`), and design grilling queries the
+`knowledge/base` graph-wiki vault first, turning hits into candidate answers instead of questions.
+See [docs/closed-loop.md](docs/closed-loop.md).
 
 Repository exploration is CodeGraph-backed: `sw-codebase-explorer` requires a readable
 CodeGraph index before querying symbols, files, call relationships, or change impact.
@@ -239,7 +245,7 @@ sw-controller (Orchestrator: Intent Gate + Phase Transition + Delegation)
 
 ```
 multiagents/
-├── skills/                  # Agent skill definitions (47 skills)
+├── skills/                  # Agent skill definitions (49 skills)
 │   ├── sw-controller/       # Top-level orchestrator
 │   ├── sw-tdd-agent/        # TDD cycle execution
 │   ├── sw-worktree-controller/ # Single-task coordinator
@@ -296,7 +302,12 @@ multiagents/
 
 黑灯工厂是一套**人机协同的软件生成系统**——协调多个专业化 AI Agent 组成流水线，将人类决策与 AI 执行能力结合，实现从需求到交付的端到端自动化。遵循**验收驱动开发**和 TDD 铁律（无失败测试不写代码）。
 
-**47 个技能**覆盖完整 E2E 流水线（v2），并包含发行打包与需求变更传播：需求 → 设计 → 拆分 → 执行 → 合并 → 测试 → 交付。
+**49 个技能**覆盖完整 E2E 流水线（v2），并包含发行打包与需求变更传播：需求 → 设计 → 拆分 → 执行 → 合并 → 测试 → 交付。
+
+闭环是显式的：每条 AC 都有登记用例覆盖（`sw-traceability`）；每个逃逸缺陷都成为可追踪的
+问题单，并绑定一个“修前红、修后绿”的守卫用例（`sw-issue-manager`）；设计质询先查
+`knowledge/base` 的 graph-wiki 知识库，命中结果转成备选答案而不是问题。详见
+[docs/closed-loop.md](docs/closed-loop.md)。
 
 ### 支持的平台
 
@@ -497,7 +508,7 @@ sw-controller（总控：Intent Gate + Phase Transition + 委派纪律 — 只�
 
 ```
 multiagents/
-├── skills/                  # Agent 技能定义（47 个技能）
+├── skills/                  # Agent 技能定义（49 个技能）
 │   ├── sw-controller/       # 总控
 │   ├── sw-tdd-agent/        # TDD 执行
 │   ├── sw-worktree-controller/ # 单任务协调

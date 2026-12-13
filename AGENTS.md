@@ -22,7 +22,7 @@ The platform follows **acceptance-driven development** with a strict TDD iron la
 
 ## Agent Architecture
 
-The system currently has 47 skill directories in v2: 41 `sw-*` specialists, the
+The system currently has 49 skill directories in v2: 43 `sw-*` specialists, the
 `using-harness` bootstrap, `humanizer`, and 4 auxiliary workflow skills
 (`impl-validator`, `planning-with-files`, `tdd`, and `works`):
 
@@ -76,6 +76,10 @@ sw-controller (增强: Intent Gate + Phase Transition + 委派纪律 — 只协�
   │     sw-media-interpreter (NEW: PDF/图片/图表解读)
   │     sw-multi-agent-consultation (多 AI 同行评审 — peer-PK 辩论 + 收敛)
   │
+  ├── [闭环层 — Closed Loop]
+  │     sw-traceability (需求↔AC↔用例注册表 + 追溯门禁)
+  │     sw-issue-manager (缺陷生命周期 + 守卫绑定 + 独立会话交接)
+  │
   └── [基础设施层 — Infrastructure]
         sw-setup (模块安装配置)
         sw-change-propagator (需求变更传播 — revision + 下游阶段重生成)
@@ -91,7 +95,7 @@ sw-controller (增强: Intent Gate + Phase Transition + 委派纪律 — 只协�
 ```
 
 <!-- Agent Roles and E2E Phase Coverage extracted to standalone docs -->
-> All 47 skills' roles, triggers, and capabilities: [docs/agents.md](docs/agents.md).
+> All 49 skills' roles, triggers, and capabilities: [docs/agents.md](docs/agents.md).
 > E2E phase coverage and gate checks: [docs/architecture.md](docs/architecture.md).
 
 ### Development Flow
@@ -216,7 +220,7 @@ Hook state files in `hooks/hook-state/*.json` are automatically cleaned on `PreC
 
 ```
 multiagents/
-├── skills/                  # 47 skill directories
+├── skills/                  # 49 skill directories
 ├── agents/                  # Standalone agent prompt templates
 ├── docs/                    # Documentation
 ├── services/                # User-provided source repositories (one or more)

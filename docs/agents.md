@@ -1,6 +1,6 @@
 # Agent 目录 (Agent Catalog)
 
-> **需要背景？** 先看 [concepts.md](concepts.md) 了解核心设计理念。本文列出了当前 47 个 skill 目录中的 Agent、流程技能和辅助技能、角色及触发词。
+> **需要背景？** 先看 [concepts.md](concepts.md) 了解核心设计理念。本文列出了当前 49 个 skill 目录中的 Agent、流程技能和辅助技能、角色及触发词。
 
 ---
 
@@ -79,6 +79,13 @@
 | `sw-multi-search` | Multi-source search orchestrator — fans out to codebase-explorer/external-researcher/media-interpreter in parallel, then aggregates and ranks. Use when source of truth is unknown. (NEW) | multi-source, comprehensive search, cross-reference, 多源搜索, 跨源检索 |
 | `sw-media-interpreter` | Media file interpreter — PDFs, images, diagrams. Based on Multimodal Looker. | PDF解读, image analysis, 图表解读 |
 | `sw-multi-agent-consultation` | Multi-AI peer-PK debate orchestrator — 3+ agents propose, critique each other, and converge under a capped round-trip budget; runs through Kimi WebBridge. Use when single-model bias is a real risk. | 三方评审, 多 AI 协作, multi-agent debate, peer PK, compare AIs |
+
+## 闭环层 (Closed-Loop Layer, 2 NEW)
+
+| Agent | Role | Trigger |
+|-------|------|---------|
+| `sw-traceability` | Requirement ↔ AC ↔ case registry and traceability gates — validates case shards, derives `traceability.yaml`, enforces AC coverage / execution freshness / issue closure. Never accepts a hand-written matrix. | 追溯, 追溯矩阵, 需求覆盖, 用例覆盖, traceability, AC coverage, 覆盖率, 孤儿用例 |
+| `sw-issue-manager` | Defect lifecycle — intake, escape attribution, fingerprint recurrence, RCA, fix, guard binding (`fails_before`/`passes_after`), guarded closure, and the independent-session handoff. | 缺陷, 问题单, 漏测, 逃逸缺陷, issue, defect, bug, guard, 回归看护, 闭环 |
 
 ## 基础设施层 (Infrastructure Layer, 11)
 

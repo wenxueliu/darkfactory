@@ -4,7 +4,7 @@
 
 ---
 
-## Agent 架构 (v2, 47 skills)
+## Agent 架构 (v2, 49 skills)
 
 ```
 sw-controller (Intent Gate + Phase Transition + 委派纪律 — 只协调，不执行)
@@ -57,6 +57,10 @@ sw-controller (Intent Gate + Phase Transition + 委派纪律 — 只协调，不
   │     sw-media-interpreter (NEW: PDF/图片/图表解读)
   │     sw-multi-agent-consultation (多 AI 同行评审 — peer-PK 辩论 + 收敛)
   │
+  ├── [闭环层 — Closed Loop]
+  │     sw-traceability (需求↔AC↔用例注册表 + 追溯门禁)
+  │     sw-issue-manager (缺陷生命周期 + 守卫绑定 + 独立会话交接)
+  │
   └── [基础设施层 — Infrastructure]
         sw-setup (模块安装配置)
         sw-change-propagator (需求变更传播 — revision + 下游阶段重生成)
@@ -86,7 +90,7 @@ sw-controller (Intent Gate + Phase Transition + 委派纪律 — 只协调，不
 | **decomposition (拆分)** | `task-decomposition.md` → minimal/existing execution plan + `tasks.yaml` | plan/task graph/dependency check | sw-task-decomposer |
 | **execution (执行)** | TDD cycles + lint check + parallel review | P0/P1/P2 gate | sw-plan-executor |
 | **merge (合并)** | `merge-management.md` | conflict-free merge | sw-controller |
-| **test (测试)** | `requirements/{id}/integration-test-plan.md`, `requirements/{id}/test-results.yaml`, `requirements/{id}/browser-e2e-results.yaml` | all IT PASS + all browser E2E PASS | sw-controller |
+| **test (测试)** | `requirements/{id}/integration-test-plan.md`, `requirements/{id}/test-results.yaml`, `requirements/{id}/browser-e2e-results.yaml`, `requirements/{id}/traceability.yaml` | all IT PASS + all browser E2E PASS + traceability `check` PASS | sw-controller |
 | **delivery (交付)** | `delivery-checklist.md`, `release-notes-template.md` | `delivery-acceptance-gate.md` | sw-delivery-manager |
 
 ## 需求变更传播
@@ -257,8 +261,11 @@ knowledge/                        # Project knowledge + cross-agent workflow sta
 ├── contracts/                    # Cross-repository contracts
 ├── domains/                      # Domain-scoped knowledge
 ├── services/{service-id}/        # Repository-scoped generated knowledge
-├── requirements/{requirement-id}/ # Requirement bundle: spec, value, ROI, gate
-├── requirements-tracker.yaml     # Requirement lifecycle tracking (phase status, progress, artifacts)
+├── requirements/{requirement-id}/ # Requirement bundle: spec, value, ROI, gate, e2e-cases, traceability
+├── test-cases/                   # TC-* case shards + derived index
+├── issues/                       # ISS-* defect records, evidence, session handoff, derived index
+├── base/                         # graph-wiki knowledge vault (canonical semantic retrieval)
+├── requirements-tracker.yaml     # Requirement lifecycle tracking (phase status, progress, verification)
 ├── tasks.yaml                    # Task definitions and status
 ├── service-registry.yaml         # Generated index of services/
 ├── human-interventions.md        # Human intervention history
@@ -279,3 +286,4 @@ knowledge/                        # Project knowledge + cross-agent workflow sta
 | 深入了解知识库 | [knowledge-base.md →](knowledge-base.md) |
 | 多平台技能开发 | [multi-platform.md →](multi-platform.md) |
 | Works 动态路由目标架构 | [works-routing-target-architecture.md →](works-routing-target-architecture.md) |
+| 需求-用例-缺陷闭环 | [closed-loop.md →](closed-loop.md) |

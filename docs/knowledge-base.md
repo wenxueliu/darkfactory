@@ -1,6 +1,6 @@
 # 知识库 (Knowledge Base)
 
-> **初次接触？** 先看 [README.md](../README.md) 和 [quickstart.md](quickstart.md)。本文是知识库架构的完整说明，覆盖三级分层、两阶段初始化、更新策略和生命周期。
+> **初次接触？** 先看 [README.md](../README.md) 和 [quickstart.md](quickstart.md)。本文是知识库架构的完整说明，覆盖编写层/检索层、两阶段初始化、更新策略和生命周期。
 
 > 黑灯工厂的知识管理架构：如何初始化、如何分层、何时更新、如何维护。
 
@@ -17,52 +17,101 @@
 
 ---
 
-## 三级分层架构
+## 物理位置与初始化
 
+语义检索的唯一入口是项目内的 Obsidian 兼容 vault：
+
+```text
+{project-root}/knowledge/base/
 ```
+
+由 `graph-wiki` 初始化并建立索引：
+
+```bash
+graph-wiki setup --vault {project-root}/knowledge/base \
+  --project {project-root} --knowledge-pack software-knowledge
+```
+
+运行期查询走 `graph-wiki query`，失败或空结果时才在同一个 vault 内降级
+grep。`knowledge/` 下的其他目录（`requirements/`、`test-cases/`、`issues/`、
+`requirements-tracker.yaml` 等）是**工作流状态**，由各自 Skill 直接读写，
+不参与语义检索，也不要复制进 vault。
+
+## 两层结构：编写层与检索层
+
+### 编写层 — `knowledge/` 下的知识与状态
+
+各 Skill 直接读写的权威产物（ADR、模式、经验、契约、服务概览、需求/用例/
+缺陷）都在 `knowledge/` 下。它们是**可审查、可 diff 的源文件**，不是语义
+检索入口：
+
+```text
 knowledge/
-├── index.md                    # 全局知识索引
-│
-├── decisions/                  # 第一级：企业级架构决策记录 (ADR)
-├── patterns/                   # 第一级：跨仓库可复用模式
-├── lessons/                    # 第一级：全局经验教训
-├── contracts/                  # 第一级：跨仓库 API 契约
-│
-├── domains/                    # 第二级：业务领域级 —— 按领域组织
-│   └── {domain}/               #   例：user-domain/、order-domain/
-│       ├── decisions/          #     领域级架构决策
-│       ├── patterns/           #     领域内复用模式
-│       └── lessons/            #     领域经验教训
-│
-└── services/                   # 第三级：服务级 —— 每个代码仓独立
-    └── {service-id}/           #   例：user-service/、order-service/
-        ├── overview.md         #     服务概览（自动生成）
-        ├── api-endpoints.md    #     API 端点列表（自动生成）
-        ├── db-schema.md        #     数据库 Schema（自动生成）
-        ├── decisions/          #     服务级架构决策
-        ├── patterns/           #     服务内复用模式
-        └── lessons/            #     服务级经验教训
+├── decisions/                  # 企业级 ADR
+├── patterns/                   # 跨仓库可复用模式
+├── lessons/                    # 经验教训
+├── contracts/                  # 跨仓库 API/事件契约
+├── domains/{domain}/           # 领域级知识
+├── services/{service-id}/      # 服务概览、API、Schema（生成）
+├── requirements/  designs/  test-cases/  issues/
+└── requirements-tracker.yaml   # 工作流状态
 ```
 
-### 各级职责
+### 检索层 — `knowledge/base/`（graph-wiki vault）
 
-| 层级 | 存放内容 | 查询时机 |
-|------|---------|---------|
-| `knowledge/` 下的企业级类型目录 | 影响多个代码仓的全局决策、跨仓库契约、通用的可复用模式 | 任何设计开始前必查 |
-| `domains/{domain}/` | 特定业务领域的决策和模式（例：用户领域的认证策略） | 涉及该领域的服务设计时查询 |
-| `services/{service-id}/` | 单个服务的概要、API、Schema、服务内决策 | 修改该服务时查询 |
+`knowledge/base` 是唯一语义检索源，由 `graph-wiki` 按 software-knowledge
+布局组织：
+
+```text
+knowledge/base/
+├── projects/     # 项目概览与边界
+├── terms/        # 领域术语
+├── domains/      # 业务领域
+├── capabilities/ behaviors/ rules/ models/ processes/
+├── systems/ deployables/ components/ interfaces/
+├── decisions/ changes/ operations/ quality/
+├── concepts/ patterns/ skills/ references/ synthesis/
+├── index.md / hot.md
+└── _meta/
+```
+
+编写层到检索层的映射：
+
+| 编写层 | vault 类别 |
+|--------|-----------|
+| `knowledge/decisions/` | `decisions/` |
+| `knowledge/patterns/` | `patterns/` |
+| `knowledge/lessons/` | `quality/`（复盘、质量经验） |
+| `knowledge/contracts/` | `interfaces/` |
+| `knowledge/services/{id}/overview.md` | `systems/` 或 `components/` |
+| `knowledge/services/{id}/api-endpoints.md` | `interfaces/` |
+| `knowledge/domains/{d}/` | `domains/` |
+| `knowledge/CONTEXT.md` 术语 | `terms/` |
+| 缺陷复盘、根因模式 | `quality/` 或 `operations/` |
+
+**入库流程:** 编写层产物经人校准后，用 `graph-wiki` 的 ingest/sync 编译进
+vault；运行期查询只读 vault。没有入库的知识不会被语义检索命中，也不会出现
+在 grill 的备选答案里。
+
+机械部分可脚本化（不替代 graph-wiki 编译）：
+
+```bash
+python skills/sw-knowledge-agent/scripts/kb_ingest.py plan --json
+python skills/sw-knowledge-agent/scripts/kb_ingest.py mark --all
+```
+
+`plan` 列出新增/修改/未变化并按类别映射；`mark` 在人工/Agent 完成编译后记录
+哈希。清单在 `knowledge/.kb-ingest/`，不污染 vault。
 
 ### 查询优先级
 
-设计阶段查询知识库时，按以下顺序：
+1. `graph-wiki query --vault knowledge/base` — 语义检索；
+2. 空结果或工具不可用 → 同一 vault 内 grep；
+3. 需要精确证据时，由对应 Skill 直接读取编写层文件（例如 ADR 原文、契约
+   原文），并在结论中注明这是文件证据而非检索命中。
 
-1. `knowledge/decisions/`、`knowledge/patterns/`、`knowledge/lessons/`、`knowledge/contracts/` — 先看有没有全局约束或已有决策
-2. `domains/{domain}/` — 再看领域级知识
-3. `services/{service-id}/` — 最后看服务级细节
-
-如果全局 ADR 和服务级决策冲突，全局 ADR 优先（需要显式记录为何偏离）。
-
----
+vault 与服务级文件冲突时，以**编写层原文**为准，并触发一次入库修正；不得
+把 vault 摘要当作最终事实。
 
 ## 初始化时机：两阶段
 
@@ -79,7 +128,9 @@ mkdir -p knowledge/reviews
 mkdir -p knowledge/sw-controller
 ```
 
-此阶段产物：**空的目录结构**，没有任何知识内容。这一步由人在项目初始化时手动完成。
+此阶段产物：**空的目录结构**，没有任何知识内容。`knowledge/base/` 由
+`graph-wiki setup` 建立；其余工作流目录由 `sw-setup` 创建。这一步由人在
+项目初始化时完成。
 
 ### 第二阶段：自动生成内容（首次 `/sw-controller 初始化` 时）
 
@@ -126,6 +177,8 @@ mkdir -p knowledge/sw-controller
 | `knowledge/lessons/` | 开发完成后自动沉淀 | 自动写入，包含成功和失败经验 |
 | `knowledge/domains/{domain}/` | 涉及多个代码仓的领域知识 | 自动分类 + 人工调整领域归属 |
 | `knowledge/services/{id}/decisions/` | 服务级设计决策 | 自动写入，服务负责人可补充 |
+| `knowledge/base/`（vault） | 经校准后可检索的知识页 | `graph-wiki` 导入/编译，人校准后生效 |
+| `knowledge/test-cases/`、`knowledge/issues/` | 用例与缺陷注册表（工作流状态，不是知识） | `trace.py` / `issue.py` 维护 |
 
 **基本原则：能从代码检测的，不手写。需要判断和决策的，Agent 自动生成初稿，人审核确认。**
 

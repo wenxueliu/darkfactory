@@ -111,10 +111,43 @@ python3 -m document_contracts validate \
   --document-type requirements \
   --variant fintech \
   --document ./knowledge/requirements/REQ-001/requirement.md \
+  --project-root . \
   --root project=./knowledge/templates \
   --root user=../shared-harness-context/templates \
   --root skill=./skills/sw-requirements-clarifier/references/document-definitions
 ```
+
+`--project-root` 供 `traceability` 规则定位工作区；不传时默认当前目录。
+
+## 规则类型
+
+`gate.yaml` / `validator.yaml` 支持以下规则：
+
+| type | 字段 | 语义 |
+|------|------|------|
+| `required_frontmatter` | `fields` | 必填 frontmatter |
+| `required_sections` | `sections` | 必填 section（稳定 ID） |
+| `non_empty_sections` | `sections` | section 非空 |
+| `min_section_length` | `minimum`、`sections` | section 最小长度 |
+| `contains` | `pattern`、`target` | 文档必须匹配正则 |
+| `no_placeholders` | `pattern` | 禁止未解析占位符 |
+| `traceability` | `gates`、`report`、`max_age_hours`、`requirement_id` | 读取 `knowledge/requirements/{id}/traceability.yaml`，要求指定门禁为 PASS、报告新鲜 |
+
+`traceability` 规则示例：
+
+```yaml
+rules:
+  - id: design.traceability
+    type: traceability
+    severity: error
+    gates: [ac_coverage, execution]
+    report: knowledge/requirements/{requirement_id}/traceability.yaml
+    max_age_hours: 24
+```
+
+需求 ID 的解析顺序：`requirement_id` 规则字段 → 文档 frontmatter 的
+`requirement_id` → 正文中的 `REQ-YYYYMMDD-NNN` → `context.requirement_id`。
+规则在缺少 `context.project_root` 时按声明 severity 报错，不会静默跳过。
 
 模板可以使用稳定的 section ID，避免验证器依赖标题或章节编号：
 
@@ -142,7 +175,11 @@ definition = DefinitionResolver([
     ResourceRoot("skill", builtin_templates),
 ]).resolve("requirements", "fintech")
 
-result = DocumentValidator().validate(definition, document_path)
+result = DocumentValidator().validate(
+    definition,
+    document_path,
+    context={"project_root": project_root, "requirement_id": "REQ-20261213-001"},
+)
 ```
 
 解析结果包含每个资源的实际来源，便于诊断模板覆盖和验证规则继承问题。
