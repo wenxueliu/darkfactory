@@ -51,7 +51,10 @@ categories:
     subcategories: {}
 
 tests:
-  - id: "E2E-CART-001"
+  - case_id: "TC-REQ-20261213-001-L3-001"
+    legacy_id: "E2E-CART-001"
+    requirement_id: "REQ-20261213-001"
+    ac_ids: ["AC-3"]
     title: "完整购物流程"
     category: "functional"
     subcategory: "happy"
@@ -111,6 +114,23 @@ overall: "PASS | FAIL | BLOCKED | NEEDS_USER_INPUT"
 blocking_issues: []
 next_action: "..."
 ```
+
+## Traceability Handoff
+
+Each executed case is recorded back to the case registry, not only to this
+report:
+
+```bash
+trace.py record-run --case TC-REQ-20261213-001-L3-001 \
+  --result pass --evidence knowledge/requirements/REQ-20261213-001/test-artifacts/e2e/output/
+```
+
+- `case_id` must exist in `knowledge/requirements/{requirement_id}/e2e-cases.yaml`;
+- `requirement_id` and `ac_ids` must match the case source;
+- a case missing from the registry is a `BLOCKED` precheck, not a free-form
+  result;
+- failures that indicate a missed requirement become issue candidates via
+  `sw-issue-manager`; do not silently retry.
 
 ## Tracker Update
 

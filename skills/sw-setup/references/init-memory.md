@@ -22,6 +22,9 @@ The shared memory structure is created with proper permissions and initial conte
 {project-root}/knowledge/reviews/
 {project-root}/knowledge/value-assessment/
 {project-root}/knowledge/sw-controller/
+{project-root}/knowledge/base/          # graph-wiki knowledge vault
+{project-root}/knowledge/test-cases/    # TC-* case shards
+{project-root}/knowledge/issues/        # ISS-* issue records
 ```
 
 ### Create Initial Files
@@ -37,6 +40,21 @@ For each file below: read the template from `references/<template>` and write it
 | `knowledge/index.md` | `references/knowledge-base-index-template.md` |
 | `knowledge/sw-controller/global-state.yaml` | `references/global-state-template.yaml` |
 | `knowledge/sw-controller/worktree-registry.yaml` | `references/worktree-registry-template.yaml` |
+| `knowledge/test-cases/index.yaml` | 不预置；由 `trace.py index` 生成 |
+| `knowledge/issues/index.yaml` | 不预置；由 `issue.py index` 生成 |
+
+### Initialize the knowledge vault
+
+`knowledge/base` is the canonical knowledge vault, indexed by `graph-wiki`:
+
+```bash
+graph-wiki setup --vault {project-root}/knowledge/base \
+  --project {project-root} --knowledge-pack software-knowledge
+```
+
+If `graph-wiki` is unavailable, report `SKIPPED` with the missing capability
+and continue; retrieval degrades to vault-local grep and must be recorded in
+the setup report. Do not create a second knowledge tree.
 
 ### Verify Permissions
 

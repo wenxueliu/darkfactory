@@ -181,7 +181,10 @@ def validate_spec_content(project_root: str, req_id: str | None) -> list[str]:
 
     try:
         definition = _resolve_requirements_definition(project_root)
-        result = DocumentValidator().validate(definition, content, include_gate=False)
+        result = DocumentValidator().validate(
+            definition, content, include_gate=False,
+            context={"project_root": project_root, "requirement_id": req_id},
+        )
     except Exception as exc:  # Hooks must fail closed with an actionable message.
         return [f"Cannot validate spec {spec_path} with document contract: {exc}"]
 

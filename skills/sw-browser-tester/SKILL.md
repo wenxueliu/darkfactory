@@ -24,6 +24,11 @@ metadata:
       type: SKILL
       required: false
       purpose: screenshot and visual-evidence interpretation
+    - name: sw-traceability
+      version: "*"
+      type: SKILL
+      required: false
+      purpose: record per-case execution evidence against the case registry
 ---
 
 # 黑灯工厂浏览器测试者 (sw-browser-tester)
@@ -157,7 +162,14 @@ using the visual-evidence policy; route ambiguous differences for human review.
 
 Classify failures and write `knowledge/requirements/{requirement_id}/browser-e2e-results.yaml` with counts,
 per-case status, session identity, screenshots, network evidence, diagnostics,
-and visual review status. Update only the browser E2E sub-status in the tracker.
+and visual review status. Every `tests[]` entry carries `case_id`,
+`requirement_id`, and `ac_ids` copied from the structured case source.
+
+Import the result file instead of hand-writing each case:
+`trace.py collect --requirement {requirement_id} --source browser --path
+knowledge/requirements/{requirement_id}/browser-e2e-results.yaml --strict`. Update only the browser E2E sub-status in the
+tracker. A failure that reveals a missed requirement is an issue candidate:
+file it with `sw-issue-manager` instead of retrying until green.
 
 ## Capabilities
 
@@ -203,7 +215,12 @@ summary:
   failed: 0
   skipped: 0
   partial_run: false
-tests: []
+tests:
+  - case_id: TC-REQ-YYYYMMDD-NNN-L3-NNN
+    requirement_id: REQ-YYYYMMDD-NNN
+    ac_ids: [AC-1]
+    status: passed | failed | skipped | blocked
+    evidence: []
 diagnostics:
   console_errors: []
   failed_requests: []

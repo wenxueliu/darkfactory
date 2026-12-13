@@ -30,16 +30,16 @@ Relevant knowledge is found and presented in context, helping make better decisi
 ### Query Process
 
 1. **Identify keywords** from current context.
-2. **Query the Obsidian knowledge base first**:
+2. **Query the project vault first**:
    ```bash
-   python scripts/kb-query.py "<query>" --json --max-results 10
+   python scripts/kb-query.py "<query>" --project-root {project_root} --json --max-results 10
    ```
-   The command delegates to `obsidian-wiki query <query> --json`. Its result is
-   the primary runtime retrieval source.
-3. **Fallback only inside the same Obsidian vault**. If `wiki-query` is
-   unavailable or returns no candidates, `kb-query.py` uses fixed-string grep
-   over compiled Markdown files in the configured vault. It never searches
-   CodeHistory, source repositories, or the legacy Harness `knowledge/` tree.
+   The command delegates to `graph-wiki query <query> --vault knowledge/base --json`.
+   Its result is the primary runtime retrieval source.
+3. **Fallback only inside the same vault**. If `graph-wiki` is unavailable or
+   returns no candidates, `kb-query.py` uses fixed-string grep over compiled
+   Markdown files in `knowledge/base`. It never searches CodeHistory, source
+   repositories, or workflow state elsewhere under `knowledge/`.
 4. **Inspect the retrieval mode**. `retrieval_mode=wiki-query` is the normal
    path; `retrieval_mode=grep` and `degraded=true` means semantic retrieval was
    unavailable or empty.
@@ -77,9 +77,25 @@ When a search result has non-active status:
 - **superseded**: "This entry has been superseded by {superseded_by}. Use the newer entry instead."
 - **expired**: "This entry has expired. Do not apply without re-validation."
 
+### Candidate Answers
+
+Hits are **reference data, not decisions**. When a caller (for example
+`sw-grill-docs`) needs a decision, a hit becomes a *candidate answer*:
+
+```yaml
+question: "订单金额校验发生在哪一层？"
+candidate_answer: "结算服务在 API 层校验（knowledge/base/interfaces/order-validation.md）"
+confidence: high | medium | low
+evidence: ["knowledge/base/interfaces/order-validation.md"]
+status: candidate            # 待用户确认，不是既成事实
+```
+
+The caller must present the candidate and ask for confirmation or correction;
+it must not silently convert a hit into a requirement/design decision.
+
 ### Runtime Boundary
 
 `sw-knowledge-agent` is a read-only retrieval facade. CodeHistory knowledge is
-imported into the Obsidian vault separately, after human calibration; it is not
-queried at runtime. `kb-search.py` remains available for legacy maintenance and
+imported into the vault separately, after human calibration; it is not queried
+at runtime. `kb-search.py` remains available for legacy maintenance and
 migration only, and is not part of the runtime query fallback.

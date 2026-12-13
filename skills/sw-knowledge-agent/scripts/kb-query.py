@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Query the Obsidian knowledge base, with a vault-local grep fallback.
+"""Query the project knowledge base, with a vault-local grep fallback.
 
 The runtime retrieval contract is intentionally narrow:
 
-1. Ask ``obsidian-wiki query ... --json`` first.
+1. Ask ``graph-wiki query ... --json`` first (the vault is
+   ``{project_root}/knowledge/base`` by default, or ``OBSIDIAN_VAULT_PATH``).
 2. If it is unavailable or returns no candidates, search Markdown files inside
-   the configured vault with fixed-string grep.
-3. Never query CodeHistory, source repositories, or the legacy Harness
-   ``knowledge/`` tree from this command.
+   the same vault with fixed-string grep.
+3. Never query CodeHistory, source repositories, or the orchestration state
+   under ``knowledge/`` outside the vault.
 """
 
 import argparse
@@ -21,7 +22,8 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_WIKI_COMMAND = "obsidian-wiki"
+DEFAULT_WIKI_COMMAND = "graph-wiki"
+DEFAULT_VAULT_DIR = Path("knowledge") / "base"
 SKIPPED_DIRS = {
     ".git",
     ".obsidian",
@@ -42,12 +44,16 @@ def wrap_with_datamark(text: str) -> str:
     )
 
 
-def _resolve_vault(value: str | None) -> Path | None:
+def _resolve_vault(value: str | None, project_root: Path | None = None) -> Path | None:
     configured = value or os.environ.get("OBSIDIAN_VAULT_PATH")
-    if not configured:
-        return None
-    vault = Path(configured).expanduser().resolve()
-    return vault if vault.is_dir() else None
+    if configured:
+        vault = Path(configured).expanduser().resolve()
+        return vault if vault.is_dir() else None
+    if project_root is not None:
+        candidate = (project_root / DEFAULT_VAULT_DIR).resolve()
+        if candidate.is_dir():
+            return candidate
+    return None
 
 
 def _wiki_command(value: str | None) -> list[str]:
@@ -118,7 +124,7 @@ def _wiki_results(payload: dict[str, Any], vault: Path | None) -> list[dict[str,
                 "title": str(title),
                 "path": str(page),
                 "score": candidate.get("score", 0),
-                "source": "obsidian-wiki",
+                "source": "graph-wiki",
                 "retrieval_mode": "wiki-query",
             }
         )
@@ -192,7 +198,7 @@ def _grep_results(vault: Path, query: str, max_results: int) -> list[dict[str, A
                 "title": title,
                 "score": 1,
                 "excerpt": excerpt,
-                "source": "obsidian-wiki",
+                "source": "graph-wiki",
                 "retrieval_mode": "grep",
                 "line": number,
             }
@@ -243,6 +249,7 @@ def query(
     vault: Path | None = None,
     wiki_command: str | None = None,
     max_results: int = 20,
+    project_root: Path | None = None,
 ) -> dict[str, Any]:
     question = question.strip()
     if not question:
@@ -250,7 +257,7 @@ def query(
     if "\x00" in question:
         raise ValueError("Query must not contain NUL bytes.")
 
-    resolved_vault = vault or _resolve_vault(None)
+    resolved_vault = vault or _resolve_vault(None, project_root)
     payload, error = _run_wiki_query(
         question,
         command=wiki_command,
@@ -297,10 +304,18 @@ def query(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Query Obsidian Wiki first, then grep the same vault.")
     parser.add_argument("query", help="query string")
-    parser.add_argument("--vault", help="Obsidian vault path; defaults to OBSIDIAN_VAULT_PATH")
+    parser.add_argument(
+        "--vault",
+        help="vault path; defaults to OBSIDIAN_VAULT_PATH, then {project-root}/knowledge/base",
+    )
+    parser.add_argument(
+        "--project-root",
+        default=".",
+        help="workspace root used to locate knowledge/base when no vault is configured",
+    )
     parser.add_argument(
         "--wiki-command",
-        help="command used for wiki-query; defaults to OBSIDIAN_WIKI_COMMAND or obsidian-wiki",
+        help="command used for wiki-query; defaults to OBSIDIAN_WIKI_COMMAND or graph-wiki",
     )
     parser.add_argument("--max-results", type=int, default=20)
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
@@ -310,7 +325,7 @@ def main() -> int:
     try:
         result = query(
             args.query,
-            vault=_resolve_vault(args.vault),
+            vault=_resolve_vault(args.vault, Path(args.project_root)),
             wiki_command=args.wiki_command,
             max_results=max(1, args.max_results),
         )

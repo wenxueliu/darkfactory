@@ -17,7 +17,9 @@ metadata:
 
 对设计文档、工作计划或需求规格进行文档对照质询——以解析后的上下文文件和架构决策记录（ADR）为基准，挑战有证据的不一致、发现隐含假设、用具体场景进行压力测试，并在用户确认后提出或执行文档更新。
 
-**Your Mission:** 确保每个设计、计划和需求规格都与项目的领域语言和架构决策保持一致。只有能引用目标文档与上下文/ADR/代码证据的问题才进入报告；实现开始前消除真实歧义，避免把术语缺失或偏好差异误报成冲突。
+**Your Mission:** 确保每个设计、计划和需求规格都与项目的领域语言、架构决策和知识库保持一致。只有能引用目标文档与上下文/ADR/代码证据的问题才进入报告；实现开始前消除真实歧义，避免把术语缺失或偏好差异误报成冲突。
+
+**知识库优先:** 每个候选问题先用 `sw-knowledge-agent` 查询 `knowledge/base`。命中且无冲突的，不再作为“问题”抛给用户，而是转成**备选答案**请用户确认或修正；未命中或与目标文档冲突的，才进入用户 frontier。
 
 **Contract version:** `2.0.0` (declared in frontmatter metadata).
 
@@ -136,22 +138,40 @@ Skill 内置 path-defaults.yaml
 2. 每个分支是一个待确认的决策；记录它依赖的前置决策。
 3. **frontier** 是所有前置条件已经确定、当前可以提问的决策集合。
 4. 每轮一次提出整个 frontier：问题编号、问题标题、影响说明、推荐答案。
-5. 等待用户回答后重建设计树和下一轮 frontier；未确认的分支不能被静默合并。
-6. 只把需要业务/价值判断的问题交给用户；文件、代码和路径事实由 Skill 自己核实。
+5. 对每个 frontier 项先查询知识库（`knowledge/base`），把可回答项转成备选答案。
+6. 等待用户回答后重建设计树和下一轮 frontier；未确认的分支不能被静默合并。
+7. 只把需要业务/价值判断的问题交给用户；文件、代码和路径事实由 Skill 自己核实。
+
+**知识库预查规则:**
+
+```text
+对每个候选决策 D:
+  1. 构造查询: {服务/领域} + {术语/决策关键词}
+  2. 调用 sw-knowledge-agent 查询 knowledge/base
+  3. 判定:
+     - 高置信命中，且与目标文档不冲突
+       → 转为备选答案: 不再提问，只在轮次中请求“确认 / 修正”
+     - 命中但与目标文档冲突
+       → 保留为 CHALLENGE，同时引用知识库路径与目标文档位置
+     - 无命中 / 低置信
+       → 保留为问题
+```
 
 轮次格式：
 
 ```text
-❓ Q1 — <问题标题>: <问题与影响>
-➡️ <推荐答案>
+✅ A1 — <决策标题>（来自知识库，待确认）
+   备选答案: <知识库给出的答案>
+   证据: knowledge/base/{category}/<slug>.md
+   请确认或修正。
 
 ---
 
-❓ Q2 — <问题标题>: <问题与影响>
+❓ Q2 — <问题标题>: <问题与影响>（知识库无命中）
 ➡️ <推荐答案>
 ```
 
-事实查找由 Skill 自己完成；只有价值判断、业务取舍和无法从环境确定的决策进入用户 frontier。
+事实查找由 Skill 自己完成；知识库命中是**候选**而非既成事实，用户确认后才写入上下文/ADR。
 
 ## Capabilities
 
@@ -279,11 +299,18 @@ external_capabilities:
     reason: "..."
     impact: "..."
     fallback: "..."
+candidate_answers:
+  - decision: "..."
+    answer: "..."
+    evidence: ["knowledge/base/{category}/..."]
+    confidence: high | medium | low
+    status: confirmed | corrected | rejected
 resolved_paths:
   context_files: []
   context_maps: []
   decision_roots: []
   source_roots: []
+  knowledge_vault: "knowledge/base"
   config_file: "..."
 write_targets:
   context_file: "..."
@@ -293,6 +320,7 @@ next_action: "..."
 ```
 
 其中 `findings` 中的每个 `CHALLENGE`、`CONFLICT` 或 `GAP` 都必须包含来源、目标文档位置和影响。
+`candidate_answers` 记录知识库转成的备选答案；只有用户确认过的才可进入 `writes`。
 `writes` 只能列出经用户确认且实际执行的写入；没有显式确认时必须为空。
 
 报告正文使用以下可读格式：

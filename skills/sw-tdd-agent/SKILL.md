@@ -29,6 +29,11 @@ metadata:
       type: SKILL
       required: false
       purpose: cross-language lint gate before review
+    - name: sw-traceability
+      version: "*"
+      type: SKILL
+      required: false
+      purpose: register TC-* case shards and record execution evidence
 ---
 
 # 黑灯工厂 TDD 执行者 (sw-tdd-agent)
@@ -232,6 +237,7 @@ Confirm test framework available:
 | API-GREEN | Load `references/api-green.md` |
 | API-REFACTOR | Load `references/api-refactor.md` |
 | TestCaseTemplate | Load `references/test-case-template.md` |
+| CaseRegistration | Load `references/test-case-template.md` → "Case Registration" |
 | APITestCaseTemplate | Load `references/api-test-case-template.json` |
 | TestVerification | Load `references/test-verification.md` |
 | AutonomousExecution | Load `references/autonomous-execution.md` |
@@ -247,6 +253,24 @@ Layer 1 (UT) must be 100% passing before starting Layer 2 (API tests).
 Report to Worktree Controller:
 - Layer 1 complete with all tests passing
 - Layer 2 complete with all API tests passing
+
+## Traceability Handoff (mandatory)
+
+Every test written in the cycle is registered, not just run:
+
+- Write one shard per case: `knowledge/test-cases/TC-{REQ}-{L1|L2}-{NNN}.yaml`.
+- The shard carries `requirement_id`, `ac_ids`, `service_id`, `layer`, and
+  `asset` (`test_file` + `test_method`, or `collection` / `request_name`).
+- After execution, record the result with `trace.py record-run` and an
+  evidence path. A shard with `last_run.result: not_run` does not satisfy any
+  gate.
+- Defect-driven tests carry `guards: [ISS-...]`; the issue stays open until a
+  pre-fix failure (`fails_before`) is captured.
+- Missing AC → stop and update the requirement first; never invent an AC id.
+
+If `sw-traceability` is unavailable, write the shards and record the evidence
+paths in the completion report, and mark traceability as `SKIPPED` with the
+reason. Do not claim coverage in that case.
 
 ## Reviewer Delegation Contract (MANDATORY)
 
@@ -288,11 +312,12 @@ Reviewer 和 lint Skill 均为可选依赖。不可用时在本地执行对应�
 
 ## Output Contract
 
-返回 `DONE`、`DONE_WITH_CONCERNS`、`NEEDS_CONTEXT` 或 `BLOCKED`，包含变更文件、RED/GREEN/REFACTOR 证据、UT/API 结果、lint 结果、四路审查状态、知识捕获和下一步。任务状态文件按 worktree-controller 协议更新。
+返回 `DONE`、`DONE_WITH_CONCERNS`、`NEEDS_CONTEXT` 或 `BLOCKED`，包含变更文件、RED/GREEN/REFACTOR 证据、UT/API 结果、**注册的 TC-* 用例 ID 与其执行证据**、lint 结果、四路审查状态、知识捕获和下一步。任务状态文件按 worktree-controller 协议更新。
 
 ## Acceptance Criteria
 
 - 每个生产代码变更前都有真实失败测试，且 RED 证据先于实现。
 - UT 和 API 两层均完成适用的 RED/GREEN/REFACTOR，并重新运行最终验证。
 - lint 和四路 Reviewer 缺失时有降级记录；P0/P1/P2 未解决不得 DONE。
+- 每个新测试都有稳定 `TC-*` 用例分片，且执行结果已用证据回写；缺陷驱动用例绑定 `ISS-*`。
 - 输出可被 worktree-controller 独立验证，禁止仅凭自报完成。

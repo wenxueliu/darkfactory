@@ -23,11 +23,13 @@ contract_version: "1.0"
 
 | Field | Value |
 |-------|-------|
-| **Test ID** | `E2E-{缩写}-{NNN}` (e.g., `E2E-CART-001`, `E2E-AUTH-005`) |
+| **Case ID** | `TC-{REQ}-L3-{NNN}` (e.g., `TC-REQ-20261213-001-L3-001`) — stable, never renamed |
+| **Legacy ID** | 历史 ID（如 `E2E-CART-001`），只用于追溯，不作主键 |
+| **Requirement** | `REQ-YYYYMMDD-NNN` |
+| **AC IDs** | `AC-{N}`，可多条；必须存在于 `requirement.md` |
 | **Category** | `functional` / `non-functional` / `compatibility` / `custom:{name}` |
 | **Subcategory** | `happy` / `error` / `boundary` / `state` / `auth` / `perf` / `security` / `a11y` / `reliability` / `i18n` / `browser` / `device` / `network` / `custom:{name}` |
 | **Priority** | P0 / P1 / P2 / P3 |
-| **Related Requirement** | AC-{N} 或 Task ID |
 | **Related User Journey** | Section 2.1 中的旅程名，标注 N/A 如不涉及 UI |
 | **Execution** | Kimi WebBridge session / API-E2E / 其他明确执行方式 |
 
@@ -516,6 +518,47 @@ CLEANUP:
 
 ---
 
+<!-- section-id: structured_output -->
+## 8.1 结构化用例输出（权威）
+
+Design 文档中的用例表是**人读摘要**。执行与追溯以
+`knowledge/requirements/{requirement_id}/e2e-cases.yaml` 为准：
+
+```yaml
+schema_version: 1
+requirement_id: REQ-20261213-001
+cases:
+  - id: TC-REQ-20261213-001-L3-001
+    legacy_ids: [E2E-CART-001]
+    requirement_id: REQ-20261213-001
+    ac_ids: [AC-3]
+    layer: L3_UI
+    service_id: web
+    title: 完整下单流程
+    category: functional
+    subcategory: happy
+    priority: P0
+    status: active
+    journey: 浏览 → 加购 → 结算 → 支付成功
+    given: ["users 表存在 id='e2e-u-001'，balance=1000.00"]
+    when: ["打开 /products", "点击 data-testid=buy-btn"]
+    then: ["显示 '支付成功'", "GET /orders?userId=e2e-u-001 返回 status=PAID"]
+    cleanup: ["DELETE FROM orders WHERE user_id='e2e-u-001'"]
+    selectors:
+      - {step: 1, target: 'data-testid=buy-btn', action: click}
+    guards: []
+    last_run: {at: null, result: not_run, evidence: null, run_id: null}
+```
+
+规则：
+
+- 每个用例必须带 `ac_ids`，且 AC 存在于需求规格；
+- `given/when/then/cleanup` 必须是具体值，禁止占位符；
+- 用例 ID 一旦写入不得变更；历史 ID 放 `legacy_ids`；
+- 写完后运行 `trace.py validate`，并在设计门禁中引用生成的
+  `traceability.yaml`；
+- `sw-browser-tester` 只从该文件执行，不再从设计文档的 Markdown 表格解析。
+
 <!-- section-id: integration -->
 ## 8. 与三层体系的集成
 
@@ -541,7 +584,8 @@ L3 E2E (e2e-test-case-template.md) ← 本模板
 
 | 产物 | 路径 | 何时生成 |
 |------|------|---------|
-| E2E 用例设计 | `paths.artifact_targets.design_document` (默认 `knowledge/designs/{id}/e2e/design.md`) | Stage 3 (`sw-e2e-designer`) |
-| E2E 测试脚本 | `tests/e2e/{requirement_id}/` | 执行阶段 (由 Worktree Controller 协调生成) |
+| E2E 用例设计（人读） | `paths.artifact_targets.design_document` (默认 `knowledge/designs/{id}/e2e/design.md`) | Stage 3 (`sw-e2e-designer`) |
+| **E2E 结构化用例（权威）** | `knowledge/requirements/{requirement_id}/e2e-cases.yaml` | Stage 3 (`sw-e2e-designer`) |
+| 执行结果 | `knowledge/requirements/{requirement_id}/browser-e2e-results.yaml` | 执行阶段 (`sw-browser-tester`) |
 | 扩展配置 | `_context/config.yaml` (sw.e2e_extensions) | 项目初始化或按需追加 |
 | 钩子脚本 | `knowledge/e2e-hooks/` | 按需创建 |

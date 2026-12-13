@@ -14,6 +14,21 @@ metadata:
       type: SKILL
       required: false
       purpose: optional release knowledge and lesson capture
+    - name: sw-traceability
+      version: "*"
+      type: SKILL
+      required: false
+      purpose: G5 traceability and guard-closure evidence
+    - name: sw-issue-manager
+      version: "*"
+      type: SKILL
+      required: false
+      purpose: validate that closed issues have guard proofs
+    - name: issue.py
+      version: "1.0.0"
+      type: TOOL
+      required: false
+      purpose: run G5 defect-closure checks (issue.py check)
 ---
 
 # 黑灯工厂 交付管理者 (sw-delivery-manager)
@@ -45,7 +60,8 @@ The release gatekeeper. Methodical, checklist-driven, suspicious of shortcuts. E
    - Generate release notes from the accumulated change history
    - Include: summary, changed components, known issues, rollback plan
 3. **Delivery Acceptance Gate** — Load `references/delivery-acceptance-gate.md`:
-   - Run gate checks
+   - Run gate checks, including G5 traceability/guard closure
+   - Require fresh `trace.py check` and `issue.py check` output for the requirement
    - Report pass/fail to sw-controller
 4. **On Failure** — If any checklist item or gate fails: report exact failure with context, do NOT proceed
 
@@ -80,7 +96,8 @@ After writing the outputs, update `knowledge/requirements-tracker.yaml`:
 Before reporting completion:
 - [ ] All delivery checklist items verified with evidence
 - [ ] Release notes complete (summary + components + known issues + rollback plan)
-- [ ] Delivery acceptance gate PASS
+- [ ] Delivery acceptance gate PASS (G1–G5)
+- [ ] G5 traceability/guard closure PASS with fresh script evidence
 - [ ] Rollback plan confirmed
 
 ## Input Contract
@@ -106,6 +123,7 @@ Before reporting completion:
 ## Acceptance Criteria
 
 - 每个清单项都有新鲜、可定位的验证证据。
-- 发布说明包含摘要、变更组件、已知问题、兼容性和回滚方案。
+- 发布说明包含摘要、变更组件、已知问题、本轮逃逸缺陷与守卫位置、兼容性和回滚方案。
 - 交付 gate、tracker 阶段和产物路径三者一致。
+- G5 追溯/守卫缺口不可人工豁免；缺口存在时返回 `BLOCKED`。
 - 任一未验证的 P0/P1/P2 或回滚不可执行时返回 `BLOCKED`。

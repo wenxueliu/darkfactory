@@ -23,6 +23,7 @@ def test_e2e_designer_declares_version_and_contract_sections() -> None:
         "sw-knowledge-agent",
         "sw-codebase-explorer",
         "sw-grill-docs",
+        "sw-traceability",
     }
     for dependency in dependencies:
         assert dependency["version"] == "*"

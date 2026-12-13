@@ -16,11 +16,14 @@ Every time you enter UT-RED or API-RED. Load this template, fill in the sections
 
 | Field | Value |
 |-------|-------|
-| **Test ID** | `{layer}-{module}-{seq}` (e.g., `UT-user-001`, `API-auth-003`) |
+| **Case ID** | `TC-{REQ}-{L1|L2}-{NNN}` (e.g., `TC-REQ-20261213-001-L1-001`) — stable, never renamed |
+| **Legacy ID** | 历史 ID（如 `UT-user-001`、`API-auth-003`），只用于追溯，不作主键 |
+| **Requirement** | `REQ-YYYYMMDD-NNN`（必须存在于 `requirements-tracker.yaml`） |
+| **AC IDs** | `AC-2, AC-3`（至少一个，必须存在于 `requirement.md`） |
+| **Issue** | `ISS-...`（仅缺陷驱动时填写） |
 | **Priority** | P0 / P1 / P2 / P3 (see priority definitions below) |
 | **Status** | RED / GREEN / REFACTORED |
-| **Related Requirement** | Task ID or acceptance criteria reference |
-| **Layer** | `UT` (unit) or `API` (integration/contract) |
+| **Layer** | `L1_UT` (unit) or `L2_API` (integration/contract) |
 
 ### 2. Behavior Under Test
 
@@ -211,11 +214,14 @@ void {methodName}() {
 
 | Field | Value |
 |-------|-------|
-| **Test ID** | `UT-user-001` |
+| **Case ID** | `TC-REQ-20261213-001-L1-001` |
+| **Legacy ID** | `UT-user-001` |
+| **Requirement** | `REQ-20261213-001` |
+| **AC IDs** | `AC-3` |
+| **Issue** | —（非缺陷驱动） |
 | **Priority** | P0 |
 | **Status** | RED |
-| **Related Requirement** | AC-3: User email must contain @ |
-| **Layer** | UT |
+| **Layer** | `L1_UT` |
 
 **Behavior:** WHEN user email has no @ symbol THEN validation raises ValidationError
 
@@ -246,6 +252,25 @@ def test_user_email_must_contain_at_symbol():
 ```
 
 ---
+
+## Case Registration (mandatory)
+
+A passing test is not traceability. After RED confirms the test fails for the
+right reason, register the case so gates can find it:
+
+1. Write one shard at `knowledge/test-cases/{Case ID}.yaml` following the
+   `sw-traceability` case contract. One case per file — never append to a
+   shared registry.
+2. Fill `requirement_id`, `ac_ids`, `service_id`, `layer`, and `asset`
+   (`test_file` + `test_method` for L1; `collection` or `request_name` for L2).
+3. After the suite runs, record evidence:
+   `trace.py record-run --case {Case ID} --result pass --evidence {junit/log}`.
+4. If a defect drove this test, add `guards: [ISS-...]` and keep the issue
+   open until `fails_before` is captured on the pre-fix commit.
+5. Never edit `knowledge/test-cases/index.yaml` or any generated report.
+
+If the case needs an AC that does not exist yet, stop and update the
+requirement first (`sw-change-propagator`); do not invent `AC-N`.
 
 ## Integration with TDD Cycle
 

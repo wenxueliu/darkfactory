@@ -50,6 +50,8 @@
 #   sw-plan-executor:           更新 phases.execution (start → in_progress, end → done) + progress
 #   sw-finishing-branch:        更新 phases.merge
 #   sw-integration-tester:      更新 phases.test
+#   sw-traceability:            更新 verification（AC 覆盖、用例、追溯报告）
+#   sw-issue-manager:           更新 verification.open_issues / open_issue_ids
 #   sw-delivery-manager:        更新 phases.delivery
 #   sw-controller:              读取全局状态; 协调 merge/test 过渡
 
@@ -65,6 +67,15 @@ requirements:
   #   updated_at: '2026-04-11'
   #   current_phase: ideation
   #   status: active
+  #   verification:
+  #     ac_coverage: {covered: 0, total: 0}
+  #     cases: {total: 0, passing: 0}
+  #     open_issues: 0
+  #     open_issue_ids: []
+  #     guard_gaps: 0
+  #     traceability: knowledge/requirements/REQ-20260411-001/traceability.yaml
+  #     last_checked_at: '2026-04-11T00:00:00+00:00'
+  #     passed: false
   #   phases:
   #     ideation:
   #       status: done
@@ -116,4 +127,6 @@ requirements:
   #         - knowledge/requirements/REQ-20260411-001/release-notes.md
   #       completed_at: '2026-04-11'
 
+# verification 字段由 trace.py / issue.py 写入，不要手工维护。
+#
 # TODO: 实际需求条目由 sw-requirements-clarifier 在完成需求澄清后添加

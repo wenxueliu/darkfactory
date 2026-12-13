@@ -33,6 +33,7 @@ paths:
     service_registry: knowledge/service-registry.yaml
 
   artifact_targets:
+    e2e_cases: knowledge/requirements/{requirement_id}/e2e-cases.yaml
     design_dir: knowledge/designs/{requirement_id}/e2e
     design_document: knowledge/designs/{requirement_id}/e2e/design.md
     gate_report: knowledge/designs/{requirement_id}/e2e/gate.md

@@ -1,0 +1,23 @@
+# Fallback semantic paths for standalone sw-traceability execution.
+# Project configuration has precedence over these values.
+version: 1
+
+paths:
+  config_file: _context/config.yaml
+  config_user_file: _context/config.user.yaml
+
+  evidence:
+    tracker: knowledge/requirements-tracker.yaml
+    requirement_doc: knowledge/requirements/{requirement_id}/requirement.md
+    e2e_cases: knowledge/requirements/{requirement_id}/e2e-cases.yaml
+    design_gate: knowledge/designs/{requirement_id}/feature-design-gate.md
+    issue_root: knowledge/issues
+    test_result: knowledge/requirements/{requirement_id}/test-results.yaml
+    browser_result: knowledge/requirements/{requirement_id}/browser-e2e-results.yaml
+
+  artifact_targets:
+    case_root: knowledge/test-cases
+    case_index: knowledge/test-cases/index.yaml
+    traceability: knowledge/requirements/{requirement_id}/traceability.yaml
+    traceability_report: knowledge/requirements/{requirement_id}/traceability.md
+    tracker: knowledge/requirements-tracker.yaml

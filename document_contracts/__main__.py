@@ -34,6 +34,11 @@ def main() -> int:
     validate_parser.add_argument("--variant", default="default")
     validate_parser.add_argument("--document", type=Path, required=True)
     validate_parser.add_argument("--root", action="append", type=_root, required=True)
+    validate_parser.add_argument(
+        "--project-root", type=Path, default=None,
+        help="workspace root for traceability rules (defaults to cwd)",
+    )
+    validate_parser.add_argument("--requirement-id", default=None)
 
     args = parser.parse_args()
     definition = DefinitionResolver(args.root).resolve(args.document_type, args.variant)
@@ -60,7 +65,12 @@ def main() -> int:
         )
         return 0
 
-    result = DocumentValidator().validate(definition, args.document)
+    project_root = (args.project_root or Path.cwd()).resolve()
+    result = DocumentValidator().validate(
+        definition, args.document,
+        context={"project_root": project_root,
+                 "requirement_id": args.requirement_id},
+    )
     print(
         json.dumps(
             {

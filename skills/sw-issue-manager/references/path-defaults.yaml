@@ -1,0 +1,26 @@
+# Fallback semantic paths for standalone sw-issue-manager execution.
+# Project configuration has precedence over these values.
+version: 1
+
+paths:
+  config_file: _context/config.yaml
+  config_user_file: _context/config.user.yaml
+
+  evidence:
+    tracker: knowledge/requirements-tracker.yaml
+    requirement_doc: knowledge/requirements/{requirement_id}/requirement.md
+    e2e_cases: knowledge/requirements/{requirement_id}/e2e-cases.yaml
+    case_registry: knowledge/test-cases
+    test_result: knowledge/requirements/{requirement_id}/test-results.yaml
+    browser_result: knowledge/requirements/{requirement_id}/browser-e2e-results.yaml
+    service_registry: knowledge/service-registry.yaml
+
+  artifact_targets:
+    issue_root: knowledge/issues
+    issue_record: knowledge/issues/{issue_id}/issue.yaml
+    issue_report: knowledge/issues/{issue_id}/issue.md
+    session_context: knowledge/issues/{issue_id}/session-context.md
+    events: knowledge/issues/{issue_id}/events.jsonl
+    evidence_dir: knowledge/issues/{issue_id}/evidence
+    issue_index: knowledge/issues/index.yaml
+    tracker: knowledge/requirements-tracker.yaml

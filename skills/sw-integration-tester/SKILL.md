@@ -24,6 +24,16 @@ metadata:
       type: SKILL
       required: false
       purpose: test-environment and failure-history lookup
+    - name: sw-traceability
+      version: "*"
+      type: SKILL
+      required: false
+      purpose: map API requests to TC-* cases and record execution evidence
+    - name: sw-issue-manager
+      version: "*"
+      type: SKILL
+      required: false
+      purpose: file escaped defects instead of retrying them silently
 ---
 
 # 黑灯工厂集成测试者 (sw-integration-tester)
@@ -134,7 +144,16 @@ back to the design owner. Rerun only after the cause or test input changes.
 ### Step 4: Write results and report
 
 Write `knowledge/requirements/{requirement_id}/test-results.yaml` with integration and API sections, counts,
-diagnostics, evidence paths, environment identity, and gate status. Update
+diagnostics, evidence paths, environment identity, and gate status. Each
+failure carries `case_id`, `requirement_id`, and `ac_ids` from the case
+registry; an API request without a registered case is a precheck failure.
+
+Import the JUnit report instead of hand-writing results:
+`trace.py collect --requirement {requirement_id} --source junit --path {report_root}
+--strict`. Use `trace.py record-run` only for cases without a machine-readable
+report. Classify failures before routing them: an
+application/contract failure that reveals a missed requirement is an issue
+candidate for `sw-issue-manager`, not a reason to rerun until green. Update
 only the matching integration-test sub-status in the tracker; do not mark the
 global test phase complete unless the controller owns that transition.
 
@@ -175,7 +194,12 @@ integration_tests:
   passed: 0
   failed: 0
   skipped: 0
-  failures: []
+  failures:
+    - case_id: TC-REQ-YYYYMMDD-NNN-L1-NNN | null
+      requirement_id: REQ-YYYYMMDD-NNN
+      ac_ids: [AC-1]
+      classification: application | contract | test-data | authentication | environment | runner
+      evidence: "..."
 api_tests:
   services: []
   total: 0
@@ -183,7 +207,12 @@ api_tests:
   failed: 0
   errored: 0
   skipped: 0
-  failures: []
+  failures:
+    - case_id: TC-REQ-YYYYMMDD-NNN-L2-NNN
+      requirement_id: REQ-YYYYMMDD-NNN
+      ac_ids: [AC-1]
+      classification: application | contract | test-data | authentication | environment | runner
+      evidence: "..."
 external_capabilities: []
 artifacts:
   test_results: "..."
@@ -219,7 +248,8 @@ Status semantics:
 | API completeness | Every selected Stage 2 service has valid collection/environment artifacts | `manifest_precheck` + service list | Yes |
 | Integration execution | Declared integration cases run against real services and produce counts | Integration report | Yes |
 | API execution | Newman runs all required collections and exports JUnit diagnostics | API report + XML | Yes |
-| Failure analysis | Each failure has classification, owner, and evidence path | `failures[]` | Yes when failures exist |
+| Failure analysis | Each failure has `case_id`, `requirement_id`, `ac_ids`, classification, owner, and evidence path | `failures[]` | Yes when failures exist |
+| Case traceability | Every executed case maps to a registered `TC-*` case and its result is recorded with evidence | `trace.py` output | Yes |
 | Data safety | Test data is isolated and cleanup result is recorded | Data/cleanup evidence | Yes |
 | Tracker boundary | Only integration evidence/sub-status is updated; global test completion remains controller-owned | Tracker diff | Yes |
 | Gate correctness | `PASS` requires zero environment, integration, and API failures | Result + validation | Yes |

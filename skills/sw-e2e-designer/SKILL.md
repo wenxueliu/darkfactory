@@ -19,6 +19,11 @@ metadata:
       type: SKILL
       required: false
       purpose: journey terminology, scenario completeness, and cross-service consistency review
+    - name: sw-traceability
+      version: "*"
+      type: SKILL
+      required: false
+      purpose: validate structured L3 cases and derive AC coverage
 ---
 
 # 黑灯工厂端到端测试设计 (sw-e2e-designer)
@@ -207,10 +212,17 @@ scenario gaps, and claims about existing behavior.
    replace semantic coverage checks.
 3. Write the E2E design, gate report, and successful pre-query to resolved
    targets. Create parent directories as needed.
-4. After `GATE_PASSED`, update the Stage 1 bundle manifest's E2E artifact
+4. Write the structured authoritative cases to
+   `knowledge/requirements/{requirement_id}/e2e-cases.yaml` with stable
+   `TC-{REQ}-L3-{NNN}` ids and `ac_ids`. The design document table is a
+   human-readable summary that references those ids; it is not the execution
+   source.
+5. Validate the structured cases with `trace.py validate`; unresolved AC
+   references are blocking.
+6. After `GATE_PASSED`, update the Stage 1 bundle manifest's E2E artifact
    references and set its bundle status to `complete`. Do not update the
    requirements tracker; `sw-controller` owns global `phases.design`.
-5. Return the output contract. No unresolved decision may be represented as an
+7. Return the output contract. No unresolved decision may be represented as an
    approved E2E scenario.
 
 The manifest update uses this shape; paths are relative to the bundle manifest:
@@ -231,6 +243,7 @@ artifacts:
 | E2E definition resolution | `references/document-definitions/e2e/{variant}/manifest.yaml` |
 | E2E design coordination | `references/e2e-design-coordination.md` |
 | E2E case template | Resolved definition template or `references/e2e-test-case-template.md` |
+| Structured L3 cases | `knowledge/requirements/{requirement_id}/e2e-cases.yaml` (authoritative) |
 | Semantic gate checklist | `references/e2e-design-validator.md` (V1–V5) |
 | Machine gate and validator | Resolved `gate.yaml` and `validator.yaml` |
 | Cross-service knowledge | Optional `sw-knowledge-agent`; unavailable = `SKIPPED` with local fallback |
@@ -279,6 +292,7 @@ external_capabilities:
     fallback: "..."
 artifacts:
   design: "{resolved paths.artifact_targets.design_document}"
+  e2e_cases: "{resolved paths.artifact_targets.e2e_cases}"
   gate_report: "{resolved paths.artifact_targets.gate_report}"
   pre_query: "{resolved paths.artifact_targets.pre_query|NOT_CREATED}"
   bundle_manifest: "{resolved paths.artifact_targets.bundle_manifest}"
@@ -326,21 +340,23 @@ Status semantics:
 | Observable assertions | UI, API/event, state, persistence, and recovery assertions are concrete where applicable | Scenario cases | Yes |
 | Test-data safety | Fixtures are isolated, sensitive data handling is defined, and cleanup restores all affected services | Data strategy | Yes |
 | Gate and validation | Resolved machine gate/validator and semantic V1–V5 checks run with actionable results | Validation + gate report | Yes when declared |
-| Artifact and manifest | Design, gate report, optional pre-query, and E2E manifest references use resolved targets; bundle status is updated only after PASS | `artifacts` + manifest | Yes |
+| Artifact and manifest | Design, **structured `e2e-cases.yaml`**, gate report, optional pre-query, and E2E manifest references use resolved targets; bundle status is updated only after PASS | `artifacts` + manifest | Yes |
+| Case identity and AC mapping | Every L3 case has a stable `TC-{REQ}-L3-NNN` id, at least one existing `ac_id`, and the structured file validates | `e2e-cases.yaml` + `trace.py validate` | Yes |
 | Human approval and status | No unresolved decision is marked final and result uses the declared statuses | `open_questions` + `result` | Yes |
 
 ## Memory and State Boundaries
 
 Read only from resolved upstream evidence and caller-provided evidence. Write
-only to resolved E2E artifact targets and the Stage 1 bundle manifest after
-this Skill passes its gate. Do not modify service designs, source repositories,
-the requirements tracker, global phase state, or unconfigured context/ADR files.
+only to resolved E2E artifact targets, the structured `e2e-cases.yaml`, and the
+Stage 1 bundle manifest after this Skill passes its gate.
+Do not modify service designs, source repositories, the requirements tracker,
+global phase state, or unconfigured context/ADR files.
 
 ## Handoff to Controller and Execution
 
 After `GATE_PASSED`, report:
 
-- E2E design and gate-report paths;
+- E2E design, structured `e2e-cases.yaml`, and gate-report paths;
 - functional, non-functional, compatibility, and custom scenario counts;
 - user-journey and AC coverage;
 - participating services and cross-service data dependencies;

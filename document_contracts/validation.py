@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -80,16 +81,19 @@ class DocumentValidator:
         document: str | Path,
         *,
         include_gate: bool = True,
+        context: dict[str, Any] | None = None,
     ) -> ValidationResult:
         text = Path(document).read_text(encoding="utf-8") if isinstance(document, Path) else document
         parsed = parse_markdown(text)
         findings: list[Finding] = []
         self._validate_identity(definition, parsed, findings)
         validator_source = self._run_resource(
-            definition, "validator", parsed, findings, default_severity="error"
+            definition, "validator", parsed, findings, default_severity="error",
+            context=context,
         )
         gate_source = (
-            self._run_resource(definition, "gate", parsed, findings, default_severity="error")
+            self._run_resource(definition, "gate", parsed, findings, default_severity="error",
+                               context=context)
             if include_gate
             else None
         )
@@ -161,6 +165,7 @@ class DocumentValidator:
         findings: list[Finding],
         default_severity: str,
         structural_only: bool = False,
+        context: dict[str, Any] | None = None,
     ) -> Path | None:
         selection = definition.resource(name)
         if selection is None or selection.disabled:
@@ -191,7 +196,8 @@ class DocumentValidator:
                     raise InvalidResourceError(f"Rules must be mappings: {selection.path}")
                 if rule.get("type") != "required_sections":
                     continue
-            self._run_rule(rule, document, findings, default_severity, selection.path)
+            self._run_rule(rule, document, findings, default_severity, selection.path,
+                           context=context)
         return selection.path
 
     def _run_rule(
@@ -201,6 +207,7 @@ class DocumentValidator:
         findings: list[Finding],
         default_severity: str,
         source: Path,
+        context: dict[str, Any] | None = None,
     ) -> None:
         if not isinstance(rule, dict):
             raise InvalidResourceError(f"Rules must be mappings: {source}")
@@ -274,6 +281,10 @@ class DocumentValidator:
                 )
             return
 
+        if rule_type == "traceability":
+            self._run_traceability_rule(rule, document, findings, severity, source, context)
+            return
+
         if rule_type == "no_placeholders":
             pattern = str(rule.get("pattern", r"\{[^{}\n]+\}"))
             matches = re.findall(pattern, document.raw)
@@ -284,6 +295,99 @@ class DocumentValidator:
             return
 
         raise InvalidResourceError(f"Unsupported rule type {rule_type!r} in {source}")
+
+    @staticmethod
+    def _run_traceability_rule(
+        rule: dict[str, Any],
+        document: ParsedMarkdown,
+        findings: list[Finding],
+        severity: str,
+        source: Path,
+        context: dict[str, Any] | None,
+    ) -> None:
+        rule_id = str(rule.get("id", "traceability"))
+        context = context or {}
+        requirement_id = rule.get("requirement_id")
+        if not requirement_id:
+            requirement_id = document.frontmatter.get("requirement_id")
+        if not requirement_id:
+            match = re.search(r"REQ-\d{8}-\d{3}", document.raw)
+            requirement_id = match.group(0) if match else context.get("requirement_id")
+        if not requirement_id:
+            findings.append(Finding(
+                rule_id, severity,
+                "Traceability rule cannot determine requirement_id "
+                "(set frontmatter, body id, rule, or context.requirement_id)",
+                str(source),
+            ))
+            return
+        project_root = context.get("project_root")
+        if not project_root:
+            findings.append(Finding(
+                rule_id, severity,
+                "Traceability rule requires context.project_root",
+                str(source),
+            ))
+            return
+        template = str(rule.get(
+            "report", "knowledge/requirements/{requirement_id}/traceability.yaml"
+        ))
+        report_path = Path(project_root) / template.format(requirement_id=requirement_id)
+        if not report_path.is_file():
+            findings.append(Finding(
+                rule_id, severity,
+                f"Traceability report not found: {report_path}",
+                str(source),
+            ))
+            return
+        try:
+            report = yaml.safe_load(report_path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError) as exc:
+            findings.append(Finding(
+                rule_id, severity,
+                f"Cannot read traceability report {report_path}: {exc}",
+                str(source),
+            ))
+            return
+        if not isinstance(report, dict):
+            findings.append(Finding(
+                rule_id, severity,
+                f"Traceability report is not a mapping: {report_path}",
+                str(source),
+            ))
+            return
+        gates = report.get("gates") or {}
+        required = rule.get("gates") or ["passed"]
+        for gate in required:
+            value = gates.get(gate)
+            ok = value is True or str(value).upper() == "PASS"
+            if not ok:
+                findings.append(Finding(
+                    rule_id, severity,
+                    f"Traceability gate {gate!r} is {value!r} for {requirement_id}",
+                    str(source),
+                ))
+        max_age_hours = rule.get("max_age_hours")
+        if max_age_hours:
+            generated = report.get("generated_at")
+            try:
+                stamp = datetime.fromisoformat(str(generated).replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError):
+                findings.append(Finding(
+                    rule_id, severity,
+                    f"Traceability report has no parseable generated_at: {generated!r}",
+                    str(source),
+                ))
+                return
+            age_hours = (datetime.now(timezone.utc) - stamp).total_seconds() / 3600
+            if age_hours > float(max_age_hours):
+                findings.append(Finding(
+                    rule_id, severity,
+                    f"Traceability report is stale ({age_hours:.1f}h > {max_age_hours}h)",
+                    str(source),
+                ))
 
 
 def _normalise(value: str) -> str:

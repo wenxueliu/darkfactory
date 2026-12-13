@@ -21,6 +21,8 @@
 - [ ] 代码审查通过（logic + security + performance review: 0 P0, 0 P1）
 - [ ] 单元测试 + API 测试全部 PASS
 - [ ] 集成测试全部 PASS
+- [ ] 需求-AC-用例追溯 PASS（`trace.py check`），无孤儿 AC/用例
+- [ ] 已闭合缺陷均绑定守卫，`fails_before/passes_after` 证据齐全
 - [ ] 代码覆盖率 ≥ 目标值（默认 80%）
 - [ ] 无未解决的 TODO/FIXME（或已记录在 TODOS.md）
 
@@ -57,7 +59,7 @@
 - [ ] 部署后 5 分钟内：冒烟测试 PASS
 - [ ] 部署后 30 分钟内：关键指标无异常（错误率、延迟、吞吐量）
 - [ ] 部署后 24 小时内：无 P0/P1 生产事故
-- [ ] 交付复盘已完成（lessons learned 写入知识库）
+- [ ] 交付复盘已完成（lessons learned 写入知识库，含本轮逃逸缺陷与守卫位置）
 
 ## 7. 签署
 

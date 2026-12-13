@@ -73,7 +73,9 @@ Before any action, verify intent:
 | "需求变更", "局部调整", "改需求", "变更影响" | Change propagation | `sw-change-propagator` → version current/downstream phases → re-gate → resume |
 | "look into X", "check Y", "investigate" | Investigation | codebase-explorer → report findings |
 | "what do you think about X?" | Evaluation | evaluate → propose → wait for confirmation |
-| "X is broken", "I'm seeing error Y" | Fix needed | **clarify first** (what exactly? confirmed?) → diagnose → fix minimally → verify |
+| "X is broken", "I'm seeing error Y" | Fix needed | **clarify first** (what exactly? confirmed?) → `sw-issue-manager` intake → independent session → diagnose → fix → guard → verify |
+| "又是这个问题", "same failure again" | Recurring defect | `sw-issue-manager` triage with fingerprint → recurrence escalation (guard/design review), not another patch |
+| "测试挂了", "test failed" | Failure routing | Known/expected → bounded loop fix; missed requirement or new behavior → `sw-issue-manager` before any edit |
 | "refactor", "improve", "clean up" | Open-ended change | assess codebase → propose approach → wait for approval |
 
 ### Ideation (需求阶段) — for new feature/requirement requests
@@ -143,6 +145,7 @@ Load available config from `{project-root}/_context/config.yaml` and `{project-r
 - **当前需求状态**: 读取 `current_phase` 和 `status` 确定需求所处阶段
 - **阶段前置条件**: 检查各 phase 的 `status` 是否达到 `done` 才允许 phase transition
 - **产出物清单**: 读取各 phase 的 `artifacts` 验证输出文件是否存在
+- **追溯摘要**: 读取 `verification`（AC 覆盖、用例通过、open_issues、guard_gaps），交付前必须以 `trace.py check` 的新鲜结果为准
 - **更新职责**: 控制器在完成 merge 和 test 阶段后，更新对应 phase 的 tracker 条目
 
 ### Workspace Preflight (统一仓库模型)
@@ -170,6 +173,29 @@ Load available config from `{project-root}/_context/config.yaml` and `{project-r
    委托 `sw-e2e-designer` 完成系统级测试设计。
 3. 所有适用的设计门禁通过后，才进入执行计划和任务拆分。复杂度只影响计划
    深度，不改变设计责任边界。
+
+## 缺陷闭环路由
+
+任何逃逸缺陷（迭代测试、生产、评审、监控）都必须先登记，再改代码：
+
+```text
+用户/测试报告失败
+  └─ sw-issue-manager new（需求 + 服务 + 严重级 + 检出用例 + 证据）
+       └─ triage（漏测归因 + 指纹）→ session-context.md
+            └─ 独立会话 /sw-issue {id}：建反馈环 → rca → fix
+                 └─ guard（最低层用例 + fails_before / passes_after）
+                      └─ close（写知识）→ trace.py record-run
+```
+
+规则：
+
+- `open_issues > 0` 阻止 `test → delivery`；`deferred` 必须有人工签字。
+- 同一指纹复发不允许再次“修 + 加测试”了事：先复盘既有守卫为何失效，再决定
+  是否升级为设计问题（ADR/pattern）。
+- 缺陷若暴露需求缺口（无 AC 覆盖），先走 `sw-change-propagator` 补 AC，再挂
+  用例与守卫。
+- 控制器不直接改代码、不关闭 issue；只验证 `issue.py check` 与
+  `trace.py check` 的新鲜证据。
 
 ## Capabilities
 
@@ -225,10 +251,19 @@ phase only when its target revision is written and its gate passes.
 ### 知识库 (Knowledge)
 | Capability | Route |
 | ---------- | ----- |
-| 知识查询 | Delegate to `sw-knowledge-agent` |
+| 知识查询 | Delegate to `sw-knowledge-agent` (vault: `knowledge/base`, graph-wiki) |
 | 知识更新 | Delegate to `sw-knowledge-agent` |
 | 知识索引 | Delegate to `sw-knowledge-agent` |
 | 服务发现 | Delegate to `sw-knowledge-agent` |
+
+### 追溯与缺陷 (Traceability & Defects)
+| Capability | Route |
+| ---------- | ----- |
+| 用例登记与追溯 | Delegate to `sw-traceability` (`trace.py`) |
+| 覆盖/执行/闭合门禁 | Delegate to `sw-traceability` → `trace.py check` |
+| 缺陷受理与生命周期 | Delegate to `sw-issue-manager` (`issue.py`) |
+| 独立修复会话 | `sw-issue-manager` → `/sw-issue {issue_id}` + `session-context.md` |
+| 守卫绑定与闭合 | `sw-issue-manager` → `issue.py guard` / `close` |
 
 ### 执行阶段 (Execution)
 | Capability | Route |
@@ -297,10 +332,14 @@ phase only when its target revision is written and its gate passes.
 - **Execution phase:** Delegate to sw-plan-executor with the plan file path. It handles all task fan-out and verification.
 - **Merge phase:** Delegate to `sw-finishing-branch` for the 4-option terminal state.
 - **Test phase:** Delegate to `sw-integration-tester` for env health check, integration test execution, and API result analysis. Delegate to `sw-browser-tester` for L3 browser E2E execution through Kimi WebBridge (real browser session, snapshots, screenshots, visual evidence, and network diagnostics).
+- **Traceability:** Delegate registration, derivation, and gate evaluation to `sw-traceability`; never accept a hand-written coverage matrix.
+- **Defects:** Any escaped defect (iteration test, production, review) goes through `sw-issue-manager` intake before code changes. The fix runs in an independent session driven by `session-context.md`; closure requires a guard case with `fails_before/passes_after`.
 - **Delivery phase:** Delegate to `sw-delivery-manager` for checklist verification and release notes. Delegate KB update to `sw-knowledge-agent`.
 - **Research:** Fire sw-codebase-explorer (internal) and sw-external-researcher (external) in PARALLEL for non-trivial questions. Always run in background.
 - **Deep consultation:** Delegate to sw-strategic-advisor for complex architecture, security/performance questions, or after 3+ consecutive failures.
 - **Media analysis:** Delegate to sw-media-interpreter for PDFs, images, diagrams.
+- **Traceability:** Delegate to sw-traceability for case registration, coverage derivation, and gate checks.
+- **Defects:** Delegate intake/triage/guard/closure to sw-issue-manager; a failing test is not a reason to skip the issue record.
 
 ### Delegation Prompt Structure (MANDATORY)
 
@@ -367,6 +406,7 @@ execution → merge:
   ✅ All worktrees report DONE or human-approved DONE_WITH_CONCERNS
   ✅ Code review passed: 0 P0, 0 P1 (logic + security + performance + context)
   ✅ Unit tests + API tests: 100% PASS (UT layer + API layer)
+  ✅ Every new test registered as a TC-* case with fresh evidence (`trace.py check`)
   ✅ Contract tests PASS where cross-repository contracts exist
 
 merge → test:
@@ -378,11 +418,13 @@ merge → test:
 
 test → delivery:
   ✅ Delivery checklist all ✅
-  ✅ Release notes written
-  ✅ Delivery acceptance gate PASS
+  ✅ Release notes written (including escaped defects + guard locations)
+  ✅ Delivery acceptance gate PASS (G1–G5)
   ✅ Rollback plan confirmed
   ✅ Browser E2E: all functional/non-functional/compatibility PASS
   ✅ Visual regression approved (or baselines updated)
+  ✅ `trace.py check` PASS: every AC covered, every active case fresh-passing, no open issue, no guard gap
+  ✅ `issue.py check` PASS: closed issues have guard proofs
   → Update tracker: phases.test.status = done, completed_at = today
 ```
 

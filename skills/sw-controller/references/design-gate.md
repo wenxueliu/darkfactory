@@ -21,7 +21,9 @@
 - [ ] API 测试设计: 每个端点 ≥ 3 用例 (正常 ×1 + 异常 ×1 + 认证/权限 ×1)
 - [ ] API 测试 JSON 文件已生成: `knowledge/designs/{requirement_id}/services/{service_id}/tests/collection.json` × N
 - [ ] E2E 测试设计: 按 `e2e/default` 定义包模板中的场景启用矩阵覆盖
-- [ ] 三层追溯矩阵完整: 每个 AC 至少被一层测试覆盖，空缺有理由
+- [ ] 追溯由脚本生成: `knowledge/requirements/{id}/traceability.yaml` 新鲜（源哈希匹配），每个 AC 至少被一层用例覆盖，空缺有理由
+- [ ] L3 用例已写入结构化 `e2e-cases.yaml` 并通过 `trace.py validate`（设计文档表格只是人读摘要）
+- [ ] 禁止手写追溯矩阵；门禁只认 `trace.py` 的输出
 - [ ] 每个技术决策有被拒绝的替代方案和拒绝理由
 - [ ] API 端点定义了请求/响应 schema 和错误码
 - [ ] 状态机覆盖了所有合法转换和非法转换的防护
