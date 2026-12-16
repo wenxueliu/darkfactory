@@ -54,22 +54,23 @@ def test_build_package_contains_manifest_and_payload(tmp_path: Path) -> None:
         names = set(archive.getnames())
     assert "harness-package.json" in names
     assert "package.py" in names
-    assert "closed_loop/changes.py" in names
-    assert "document_contracts/__init__.py" in names
-    assert "document_contracts/__main__.py" in names
-    assert "closed_loop/__init__.py" in names
-    assert "closed_loop/traceability.py" in names
-    assert "closed_loop/issues.py" in names
-    assert "closed_loop/builtin/rules/design.yaml" in names
-    assert "closed_loop/builtin/checks.yaml" in names
-    assert "closed_loop_runtime/__init__.py" in names
-    assert "closed_loop_runtime/scheduler.py" in names
+    assert "framework/kernel/closed_loop/changes.py" in names
+    assert "framework/contracts/document_contracts/__init__.py" in names
+    assert "framework/contracts/document_contracts/__main__.py" in names
+    assert "framework/kernel/closed_loop/__init__.py" in names
+    assert "framework/kernel/closed_loop/traceability.py" in names
+    assert "framework/kernel/closed_loop/issues.py" in names
+    assert "framework/kernel/closed_loop/builtin/rules/design.yaml" in names
+    assert "framework/kernel/closed_loop/builtin/checks.yaml" in names
+    assert "framework/runtime/closed_loop_runtime/__init__.py" in names
+    assert "framework/runtime/closed_loop_runtime/scheduler.py" in names
+    assert "framework/kernel/pyproject.toml" in names
     assert "scripts/interactive-init.py" in names
     assert "skills/sw-setup/SKILL.md" in names
-    assert "closed_loop/control.py" in names
-    assert "pipeline/flows/01-design.yaml" in names
-    assert "pipeline/adapters/dsh.py" in names
-    assert "pyproject.toml" in names
+    assert "framework/kernel/closed_loop/control.py" in names
+    assert "framework/pipeline/flows/01-design.yaml" in names
+    assert "framework/pipeline/adapters/dsh.py" in names
+    assert "framework/install.py" in names
     assert ".claude/settings.local.json" not in names
 
 

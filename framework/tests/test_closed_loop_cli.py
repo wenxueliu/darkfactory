@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,15 @@ from pathlib import Path
 import yaml
 
 from closed_loop.cli import main
+
+
+FRAMEWORK_ROOT = Path(__file__).resolve().parents[1]
+FRAMEWORK_PYTHONPATH = os.pathsep.join([
+    str(FRAMEWORK_ROOT / "kernel"),
+    str(FRAMEWORK_ROOT / "runtime"),
+    str(FRAMEWORK_ROOT / "contracts"),
+    os.environ.get("PYTHONPATH", ""),
+])
 
 
 def _write(path: Path, data: object) -> None:
@@ -205,9 +215,10 @@ def test_cli_routes_trace_and_issue_modules(tmp_path: Path, capsys) -> None:
     for command in ("trace", "issue", "change", "control"):
         result = subprocess.run(
             [sys.executable, "-m", "closed_loop", command, "--help"],
-            cwd=Path(__file__).resolve().parents[1],
+            cwd=FRAMEWORK_ROOT,
             capture_output=True,
             text=True,
+            env={**os.environ, "PYTHONPATH": FRAMEWORK_PYTHONPATH},
         )
         assert result.returncode == 0, result.stderr
         assert "usage:" in result.stdout
@@ -227,34 +238,3 @@ def test_cli_routes_trace_and_issue_modules(tmp_path: Path, capsys) -> None:
     assert main(["issue", "--project-root", str(tmp_path), "check"]) == 0
     issue_payload = json.loads(capsys.readouterr().out)
     assert issue_payload["passed"] is True
-
-
-def test_cli_validates_builtin_service_design_profile(capsys) -> None:
-    root = (
-        Path(__file__).resolve().parents[1]
-        / "skills"
-        / "sw-service-designer"
-        / "references"
-        / "document-definitions"
-    )
-    code = main(
-        [
-            "validate-profile",
-            "--document-type",
-            "service-design",
-            "--variant",
-            "backend",
-            "--root",
-            f"skill={root}",
-            "--json",
-        ]
-    )
-    payload = json.loads(capsys.readouterr().out)
-    assert code == 0
-    assert payload["ok"] is True
-    assert payload["version"] == "1.1"
-    assert payload["rule_packs"] == [
-        "design.functional@1",
-        "design.security@1",
-        "design.performance@1",
-    ]

@@ -6,8 +6,12 @@ capability tokens through ``pipeline/bindings.yaml`` and emits the YAML accepted
 by DSH ``sop_template create``. DSH-specific check packaging (for example the
 host's refusal of script checks) is handled here, not in the flow definition.
 
-Usage:
-    python3 pipeline/adapters/dsh.py --root . --output pipeline/dsh-templates
+Usage (source checkout):
+    python3 framework/pipeline/adapters/dsh.py --root framework \
+      --output framework/pipeline/dsh-templates
+
+Installed projects keep the control plane at ``pipeline/`` and use the same
+adapter as ``pipeline/adapters/dsh.py``.
 """
 
 from __future__ import annotations
@@ -21,9 +25,16 @@ from typing import Any, Mapping
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+FRAMEWORK_ROOT = Path(__file__).resolve().parents[2]
+# Source checkout: framework/{kernel,runtime,contracts}. Installed project:
+# packages come from wheels and these directories simply do not exist.
+for _package_root in (
+    FRAMEWORK_ROOT / "kernel",
+    FRAMEWORK_ROOT / "runtime",
+    FRAMEWORK_ROOT / "contracts",
+):
+    if _package_root.is_dir() and str(_package_root) not in sys.path:
+        sys.path.insert(0, str(_package_root))
 
 from closed_loop.definitions import (
     load_bindings,

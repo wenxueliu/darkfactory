@@ -10,10 +10,10 @@
 `schedule ...`、`lock ...`、`evaluate-rules`（运行检查适配器后交内核求值）。
 运行态通过内核 API 校验并写入事实，不自行重写规则。
 
-实现见 [`closed_loop/control.py`](../closed_loop/control.py)、
-[`closed_loop_runtime/cli.py`](../closed_loop_runtime/cli.py)、
-[`closed_loop_runtime/scheduler.py`](../closed_loop_runtime/scheduler.py)、
-[`closed_loop_runtime/locks.py`](../closed_loop_runtime/locks.py)，测试见
+实现见 [`kernel/closed_loop/control.py`](../kernel/closed_loop/control.py)、
+[`runtime/closed_loop_runtime/cli.py`](../runtime/closed_loop_runtime/cli.py)、
+[`runtime/closed_loop_runtime/scheduler.py`](../runtime/closed_loop_runtime/scheduler.py)、
+[`runtime/closed_loop_runtime/locks.py`](../runtime/closed_loop_runtime/locks.py)，测试见
 [`../tests/test_pipeline_commands.py`](../tests/test_pipeline_commands.py)、
 [`../tests/test_closed_loop_scheduler.py`](../tests/test_closed_loop_scheduler.py)。
 

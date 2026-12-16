@@ -110,7 +110,7 @@ evidence_slots:
 
 ### 内置 Rule Pack 与检查契约
 
-框架内置规则包与检查契约位于 `closed_loop/builtin/`：
+框架内置规则包与检查契约位于 `framework/kernel/closed_loop/builtin/`：
 
 - `rules/design.yaml`：`design.security@1`、`design.functional@1`、`design.performance@1`；
 - `rules/feature.yaml`：`feature.functional@1`；

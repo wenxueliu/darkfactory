@@ -60,6 +60,18 @@ The chosen adapter list is recorded in `.harness/installation.json`. Agent
 templates are installed only for selected skills, and the OpenCode copy uses
 the same selection.
 
+The framework source is isolated under [`framework/`](framework/README.md) with
+its own package metadata, tests, and installer:
+
+```bash
+python framework/install.py --target /path/to/project
+```
+
+The root `install.py` composes that framework installer with the selected skill
+adapters. Each framework package can also be built or installed from its own
+directory:
+`framework/contracts`, `framework/kernel`, and `framework/runtime`.
+
 For the conversational flow, tell the Agent where to install, which package
 repository/version to use, and which platforms/reviewers to enable. It routes
 to `sw-setup`, verifies the manifest/checksums, preserves existing config, and
@@ -327,6 +339,14 @@ multiagents/
 │   ├── sw-brainstorming/    # Pre-design exploration (NEW)
 │   └── ...                  # 39 more skills
 ├── agents/                  # Standalone agent prompt templates
+├── framework/               # Closed-loop framework subproject (independent packages)
+│   ├── kernel/closed_loop/          # Kernel: contracts, validation, rules, gates
+│   ├── runtime/closed_loop_runtime/ # Runtime: scheduler, locks, engines, runner
+│   ├── contracts/document_contracts/# Artifact profile and document contracts
+│   ├── pipeline/                    # Default project control-plane template
+│   ├── install.py                   # Framework-only installer
+│   └── tests/                       # Framework test suite
+├── install.py               # Skill pack installer (composes framework install)
 ├── services/                # User-provided source repositories
 ├── knowledge/               # Project knowledge + workflow state
 ├── _context/                # BMAD framework configuration
@@ -625,6 +645,14 @@ multiagents/
 │   ├── sw-brainstorming/    # 头脑风暴（NEW）
 │   └── ...                  # 其余 37 个技能
 ├── agents/                  # 独立 Agent prompt 模板
+├── framework/               # 闭环框架子项目（独立包）
+│   ├── kernel/closed_loop/          # 内核：契约、校验、规则、门禁
+│   ├── runtime/closed_loop_runtime/ # 运行态：调度、锁、引擎、runner
+│   ├── contracts/document_contracts/# 制品 Profile 与文档契约
+│   ├── pipeline/                    # 项目控制面默认模板
+│   ├── install.py                   # 框架专用安装器
+│   └── tests/                       # 框架测试
+├── install.py               # 技能包安装器（组合框架安装）
 ├── services/                # 用户放入的源码仓库
 ├── knowledge/               # 项目知识 + 工作流状态
 ├── _context/                # BMAD 框架配置

@@ -77,10 +77,7 @@ PACKAGE_DIRS = (
     "hooks",
     "docs",
     "scripts",
-    "pipeline",
-    "document_contracts",
-    "closed_loop",
-    "closed_loop_runtime",
+    "framework",
     ".claude-plugin",
     ".codex-plugin",
     ".opencode",
@@ -92,7 +89,6 @@ PACKAGE_FILES = (
     "install.py",
     "install.sh",
     "package.py",
-    "pyproject.toml",
 )
 EXCLUDED_PARTS = {
     ".git",

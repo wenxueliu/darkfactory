@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -9,7 +10,13 @@ from pathlib import Path
 import yaml
 
 
-ROOT = Path(__file__).resolve().parents[1]
+FRAMEWORK_ROOT = Path(__file__).resolve().parents[1]
+FRAMEWORK_PYTHONPATH = os.pathsep.join([
+    str(FRAMEWORK_ROOT / "kernel"),
+    str(FRAMEWORK_ROOT / "runtime"),
+    str(FRAMEWORK_ROOT / "contracts"),
+    os.environ.get("PYTHONPATH", ""),
+])
 
 
 def _now() -> str:
@@ -35,6 +42,7 @@ def _run(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "PYTHONPATH": FRAMEWORK_PYTHONPATH},
     )
 
 
@@ -49,6 +57,7 @@ def _run_runtime(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "PYTHONPATH": FRAMEWORK_PYTHONPATH},
     )
 
 

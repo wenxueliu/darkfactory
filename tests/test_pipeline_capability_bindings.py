@@ -10,22 +10,23 @@ import yaml
 from closed_loop.definitions import load_bindings, load_capabilities
 
 
-ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FRAMEWORK_ROOT = REPO_ROOT / "framework"
 TOKEN = re.compile(r"\{\{capability:([a-z][a-z0-9_.-]*)@([0-9]+)\}\}")
 
 
 def _capabilities():
-    return load_capabilities(ROOT / "pipeline" / "capabilities.yaml")
+    return load_capabilities(FRAMEWORK_ROOT / "pipeline" / "capabilities.yaml")
 
 
 def _bindings():
-    return load_bindings(ROOT / "pipeline" / "bindings.yaml")
+    return load_bindings(FRAMEWORK_ROOT / "pipeline" / "bindings.yaml")
 
 
 def _skill_names() -> set[str]:
     return {
         path.name
-        for path in (ROOT / "skills").iterdir()
+        for path in (REPO_ROOT / "skills").iterdir()
         if path.is_dir() and path.name.startswith("sw-")
     }
 
@@ -45,8 +46,8 @@ def test_every_capability_has_a_skill_binding_that_exists() -> None:
 def test_pipeline_templates_and_policy_use_capabilities_not_skill_names() -> None:
     skills = _skill_names()
     texts = [
-        *(path.read_text(encoding="utf-8") for path in (ROOT / "pipeline" / "flows").glob("*.yaml")),
-        (ROOT / "pipeline" / "policy.yaml").read_text(encoding="utf-8"),
+        *(path.read_text(encoding="utf-8") for path in (FRAMEWORK_ROOT / "pipeline" / "flows").glob("*.yaml")),
+        (FRAMEWORK_ROOT / "pipeline" / "policy.yaml").read_text(encoding="utf-8"),
     ]
     for text in texts:
         found = set(re.findall(r"sw-[a-z0-9-]+", text)) & skills
@@ -65,7 +66,7 @@ def test_pipeline_templates_and_policy_use_capabilities_not_skill_names() -> Non
 
 
 def test_policy_gate_owners_are_capability_contracts() -> None:
-    policy = yaml.safe_load((ROOT / "pipeline" / "policy.yaml").read_text(encoding="utf-8"))
+    policy = yaml.safe_load((FRAMEWORK_ROOT / "pipeline" / "policy.yaml").read_text(encoding="utf-8"))
     capabilities = _capabilities()
     for gate in policy["gates"].values():
         owner = gate["owner"]
@@ -77,9 +78,9 @@ def test_exporter_resolves_capability_tokens(tmp_path: Path) -> None:
     completed = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "pipeline" / "adapters" / "dsh.py"),
+            str(FRAMEWORK_ROOT / "pipeline" / "adapters" / "dsh.py"),
             "--root",
-            str(ROOT),
+            str(FRAMEWORK_ROOT),
             "--output",
             str(output),
         ],
@@ -112,27 +113,27 @@ def test_dsh_engine_compiles_flow_and_delegates_to_bridge(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     spec = importlib.util.spec_from_file_location(
-        "test_dsh_adapter", ROOT / "pipeline" / "adapters" / "dsh.py"
+        "test_dsh_adapter", FRAMEWORK_ROOT / "pipeline" / "adapters" / "dsh.py"
     )
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
-    capabilities = load_capabilities(ROOT / "pipeline" / "capabilities.yaml")
+    capabilities = load_capabilities(FRAMEWORK_ROOT / "pipeline" / "capabilities.yaml")
     bindings = {binding.capability: binding for binding in load_bindings(
-        ROOT / "pipeline" / "bindings.yaml"
+        FRAMEWORK_ROOT / "pipeline" / "bindings.yaml"
     )}
     engine = module.DshEngine(
-        ROOT,
+        FRAMEWORK_ROOT,
         capabilities=capabilities,
         bindings=bindings,
         bridge_command=[sys.executable, str(bridge), str(capture)],
     )
-    flow = load_workflows(ROOT / "pipeline" / "flows")["sw-develop@1"]
+    flow = load_workflows(FRAMEWORK_ROOT / "pipeline" / "flows")["sw-develop@1"]
     result = engine.start(EngineRequest(
         instance_id="INST-DEV-20261216-001",
         workflow=flow,
         params={"instance_id": "INST-DEV-20261216-001", "task_id": "TASK-1"},
-        workspace=str(ROOT),
+        workspace=str(FRAMEWORK_ROOT),
     ))
     assert result.status == "succeeded"
     payload = json.loads(capture.read_text(encoding="utf-8"))
@@ -151,9 +152,9 @@ def test_local_engine_refuses_agent_flow_before_creating_a_run(tmp_path: Path) -
     from closed_loop.definitions import load_workflows
     import pytest
 
-    capabilities = load_capabilities(ROOT / "pipeline" / "capabilities.yaml")
-    bindings = load_bindings(ROOT / "pipeline" / "bindings.yaml")
-    flows = load_workflows(ROOT / "pipeline" / "flows")
+    capabilities = load_capabilities(FRAMEWORK_ROOT / "pipeline" / "capabilities.yaml")
+    bindings = load_bindings(FRAMEWORK_ROOT / "pipeline" / "bindings.yaml")
+    flows = load_workflows(FRAMEWORK_ROOT / "pipeline" / "flows")
     engine = LocalEngine(
         tmp_path,
         capabilities=capabilities,

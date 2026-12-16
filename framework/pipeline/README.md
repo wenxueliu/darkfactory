@@ -1,14 +1,14 @@
 # sw-controller 五段式流水线设计
 
-版本：0.1（P0–P6 框架与分发实现完成；DSH 宿主 bridge 按协议接入）
+版本：0.1（P0–P7 框架与分发实现完成；DSH 宿主 bridge 按协议接入）
 目标执行引擎：引擎无关 Flow DSL；本地执行器与 DSH SOP 适配器共享同一份流程/契约/绑定
 控制面：`knowledge/` 下的 YAML 文件；校验/门禁在 `closed_loop`，调度与执行在 `closed_loop_runtime`
 执行面：绑定到能力契约的 skill / 脚本 / 模型 / 人工适配器
 状态：流程、门禁、锁、调度、变更重跑已实现；内核/运行态已拆分，内核 wheel、runtime wheel 与可选能力适配器分开安装
 
-> 实现入口：[`closed_loop`](../closed_loop)、[`closed_loop_runtime`](../closed_loop_runtime)、[`pipeline/flows`](flows/)、
+> 实现入口：[`kernel/closed_loop`](../kernel/closed_loop)、[`runtime/closed_loop_runtime`](../runtime/closed_loop_runtime)、[`pipeline/flows`](flows/)、
 > [`pipeline/adapters/dsh.py`](adapters/dsh.py)。P4 的运行语义见
-> [框架设计第 11 节](../docs/closed-loop-framework.md#11-运行模型)。
+> [框架设计第 11 节](../../docs/closed-loop-framework.md#11-运行模型)。
 
 ---
 

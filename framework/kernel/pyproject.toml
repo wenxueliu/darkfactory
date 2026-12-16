@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harness-closed-loop"
+version = "0.1.0"
+description = "Skill-independent closed-loop kernel: contracts, validation, rules, gates"
+requires-python = ">=3.10"
+dependencies = [
+  "PyYAML>=6.0",
+  "harness-document-contracts==1.0.0",
+]
+
+[tool.setuptools]
+packages = ["closed_loop"]
+
+[tool.setuptools.package-data]
+closed_loop = ["builtin/**/*.yaml"]

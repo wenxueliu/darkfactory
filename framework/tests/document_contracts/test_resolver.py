@@ -6,6 +6,7 @@ from document_contracts import DefinitionResolver, DocumentValidator, ResourceRo
 from document_contracts.errors import InvalidResourceError
 
 
+
 def _write_package(root: Path, document_type: str, variant: str, manifest: str, **files: str) -> None:
     package = root / document_type / variant
     package.mkdir(parents=True)
@@ -295,17 +296,3 @@ The heading is presentation only and is not a stable section marker.
 
     assert not result.passed
     assert "acceptance_criteria" in result.findings[0].message
-
-
-def test_builtin_requirements_definition_is_resolvable() -> None:
-    root = Path("skills/sw-requirements-clarifier/references/document-definitions")
-    definition = DefinitionResolver([ResourceRoot("skill", root)]).resolve(
-        "requirements", "fintech"
-    )
-
-    assert definition.contract == "sw.requirements"
-    assert definition.resource("template").path.name == "template.md"
-    assert definition.resource("template").path.parent == (
-        root / "requirements" / "fintech"
-    ).resolve()
-    assert definition.resource("gate").path.name == "gate.yaml"

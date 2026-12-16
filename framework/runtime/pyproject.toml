@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harness-closed-loop-runtime"
+version = "0.1.0"
+description = "Scheduler, service locks, engine adapters, and local runner for the Harness kernel"
+requires-python = ">=3.10"
+dependencies = [
+  "PyYAML>=6.0",
+  "harness-closed-loop==0.1.0",
+]
+
+[tool.setuptools]
+packages = ["closed_loop_runtime"]

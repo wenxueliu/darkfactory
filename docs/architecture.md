@@ -286,4 +286,4 @@ knowledge/                        # Project knowledge + cross-agent workflow sta
 | 技能确定性内容脚本化 | [scriptability.md →](scriptability.md) |
 | Works 动态路由目标架构 | [works-routing-target-architecture.md →](works-routing-target-architecture.md) |
 | 需求-用例-缺陷闭环 | [closed-loop.md →](closed-loop.md) |
-| 五段式流水线（设计、开发、集成、修复、发布） | [pipeline/README.md →](../pipeline/README.md) |
+| 五段式流水线（设计、开发、集成、修复、发布） | [framework/pipeline/README.md →](../framework/pipeline/README.md) |

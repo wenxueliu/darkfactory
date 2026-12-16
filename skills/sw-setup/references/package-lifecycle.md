@@ -10,8 +10,9 @@ harness-multiagents-{version}.tar.gz.sha256
 ```
 
 The archive contains a root `harness-package.json` plus the skills, hooks,
-agent templates, platform plugin files, `document_contracts/`, `closed_loop/` (kernel), and
-`closed_loop_runtime/` (runtime), the pip-installed machine layer, `scripts/` (interactive init
+agent templates, platform plugin files, `framework/contracts/`, `framework/kernel/`, and
+`framework/runtime/` (the pip-installed machine layer), `framework/pipeline/` (the
+control-plane template), `framework/install.py`, `scripts/` (interactive init
 and tooling), documents, and the package installer.
 The manifest is schema `1.0.0` and records the package version, source Git
 revision, supported platforms/scopes, and a SHA-256 entry for each payload

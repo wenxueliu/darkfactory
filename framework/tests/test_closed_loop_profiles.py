@@ -183,39 +183,6 @@ def load_rule_packs_for_test():
     }
 
 
-ROOT = Path(__file__).resolve().parents[1]
-SERVICE_DESIGN_DEFINITIONS = (
-    ROOT / "skills" / "sw-service-designer" / "references" / "document-definitions"
-)
-
-
-def _service_design_definition():
-    return DefinitionResolver(
-        [ResourceRoot("skill", SERVICE_DESIGN_DEFINITIONS)]
-    ).resolve("service-design", "backend")
-
-
-def test_builtin_service_design_profile_selects_builtin_rule_packs() -> None:
-    from closed_loop.definitions import (
-        load_builtin_check_contracts,
-        load_builtin_rule_packs,
-    )
-    from closed_loop.profiles import validate_profile
-
-    definition = _service_design_definition()
-    packs = load_builtin_rule_packs()
-    checks = load_builtin_check_contracts()
-
-    assert set(definition.rule_packs) == {
-        "design.functional@1",
-        "design.security@1",
-        "design.performance@1",
-    }
-    assert "performance_design" in definition.evidence_slots
-    assert validate_profile(definition, packs, checks) == []
-    assert {"check.evidence@1", "check.design.security@1", "check.design.functional@1", "check.design.performance@1"} <= set(checks)
-
-
 def test_builtin_documentation_sections_extract_and_evaluate() -> None:
     import textwrap
 
@@ -310,40 +277,3 @@ def test_variant_metadata_replaces_default_metadata_within_one_root(
 
     assert definition.rule_packs == ("design.security@1", "design.performance@1")
     assert definition.evidence_slots == ("variant_slot", "builtin_slot")
-
-
-import pytest
-
-
-@pytest.mark.parametrize(
-    ("skill", "document_type", "variant"),
-    [
-        ("sw-requirements-clarifier", "requirements", "default"),
-        ("sw-requirements-clarifier", "requirements", "fintech"),
-        ("sw-requirements-clarifier", "requirements", "ecommerce"),
-        ("sw-requirements-clarifier", "requirements", "internal-tools"),
-        ("sw-feature-designer", "feature-design", "default"),
-        ("sw-service-designer", "service-design", "backend"),
-        ("sw-e2e-designer", "e2e", "default"),
-    ],
-)
-def test_all_builtin_profiles_select_compatible_rule_packs(
-    skill: str, document_type: str, variant: str
-) -> None:
-    from closed_loop.definitions import (
-        load_builtin_check_contracts,
-        load_builtin_rule_packs,
-    )
-    from closed_loop.profiles import validate_profile
-
-    definitions = ROOT / "skills" / skill / "references" / "document-definitions"
-    definition = DefinitionResolver(
-        [ResourceRoot("skill", definitions)]
-    ).resolve(document_type, variant)
-
-    problems = validate_profile(
-        definition,
-        load_builtin_rule_packs(),
-        load_builtin_check_contracts(),
-    )
-    assert problems == []

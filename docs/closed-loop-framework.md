@@ -1,8 +1,8 @@
 # 闭环交付框架设计
 
-> 状态：0.1，P0–P6 框架与分发实现完成；DSH 宿主 bridge 按协议接入
+> 状态：0.1，P0–P7 框架与分发实现完成；DSH 宿主 bridge 按协议接入
 > 范围：需求、验收标准、用例、问题、变更，以及设计/测试制品、模板、规则和流程编排
-> 相关文档：[closed-loop.md](closed-loop.md)、[document-contracts.md](document-contracts.md)、[pipeline/README.md](../pipeline/README.md)
+> 相关文档：[closed-loop.md](closed-loop.md)、[document-contracts.md](document-contracts.md)、[framework/pipeline/README.md](../framework/pipeline/README.md)
 
 ## 0. 结论先行
 
@@ -23,15 +23,15 @@
 
 | 耦合 | 现状 | 问题 |
 |---|---|---|
-| 关系逻辑 | trace / issue / change / 校验/门禁已收口到内核 [closed_loop](../closed_loop)；调度、锁、引擎适配在 [closed_loop_runtime](../closed_loop_runtime)；旧 skill 脚本和旧 CLI 已删除 | 无（后续只扩展能力契约） |
+| 关系逻辑 | trace / issue / change / 校验/门禁已收口到内核 [closed_loop](../framework/kernel/closed_loop)；调度、锁、引擎适配在 [closed_loop_runtime](../framework/runtime/closed_loop_runtime)；旧 skill 脚本和旧 CLI 已删除 | 无（后续只扩展能力契约） |
 | 变更模型 | CHG + revision + dispositions 是唯一变更模型；旧 phase tracker 变更命令已删除 | 无 |
-| 流程写死 skill | `pipeline/flows/*.yaml` 是引擎无关 Flow DSL，只引用能力契约；`policy.yaml` owner 也是能力契约；`pipeline/adapters/dsh.py` 是 DSH 适配器 | 无（DSH 通过宿主桥接执行；锁、调度、变更重跑已在内核） |
+| 流程写死 skill | `framework/pipeline/flows/*.yaml` 是引擎无关 Flow DSL，只引用能力契约；`policy.yaml` owner 也是能力契约；`framework/pipeline/adapters/dsh.py` 是 DSH 适配器 | 无（DSH 通过宿主桥接执行；锁、调度、变更重跑已在内核） |
 | 模板与规则在 skill 内 | 文档定义转为 Profile；requirements/feature/service/e2e 的领域规则迁入 Rule Pack；模板和结构 validator 留在 skill references 作为 Profile 内容 | document-project 无稳定 section；其余人工检查清单仍待继续迁移 |
 
 现有资产可以复用：
 
 - `document_contracts` 已经实现模板、gate、validator 的分层解析与覆盖，是 Profile 的雏形。
-- `pipeline/` 已经实现实体契约、policy、run 注册表和部分确定性门禁，是控制面的雏形。
+- `framework/pipeline/` 已经实现实体契约、policy、run 注册表和部分确定性门禁，是控制面的雏形。
 - 各 skill 的领域知识继续作为生成/评审能力的适配内容，但要通过契约接收 Profile、Rule Pack 和证据位。
 
 ## 2. 目标与非目标
@@ -496,7 +496,7 @@ checked_at: 2026-12-16T08:00:00Z
 - 运行器职责：解析流程和绑定、注入 Profile/Rule Pack bundle、调用适配器、校验结果信封、交给内核、轮询/处置失败、释放锁。
 - 运行器不是规则裁判：它只执行门禁命令/不变量校验；不得根据自然语言“看起来没问题”继续。
 - 引擎适配：
-  - **DSH adapter**：把流程编译为 DSH SOP 模板，能力适配器变成对应任务/prompt，人工门变成 `human` 节点；DSH 只负责执行，只读取同一份流程/契约/绑定。DSH 宿主的 `sop_template` / `sop_run` 只暴露给宿主内的 agent，因此内核通过 **host bridge** 边界提交已编译模板；桥接命令负责 `sop_template preview/create` 和 `sop_run start/get`，协议见 [pipeline/adapters/README.md](../pipeline/adapters/README.md)。
+  - **DSH adapter**：把流程编译为 DSH SOP 模板，能力适配器变成对应任务/prompt，人工门变成 `human` 节点；DSH 只负责执行，只读取同一份流程/契约/绑定。DSH 宿主的 `sop_template` / `sop_run` 只暴露给宿主内的 agent，因此内核通过 **host bridge** 边界提交已编译模板；桥接命令负责 `sop_template preview/create` 和 `sop_run start/get`，协议见 [framework/pipeline/adapters/README.md](../framework/pipeline/adapters/README.md)。
   - **本地 adapter**：执行顺序 DAG，使用 `command` 适配器，支持 `params`、节点重试，适合测试、无 DSH 环境和确定性工具链；它和 DSH 适配器、调度器、服务锁都位于 `closed_loop_runtime`，内核不导入运行态。
   - **桥接 adapter**：任何引擎都可以按同一 JSON stdin/stdout 协议接入；支持同步返回终态，也支持返回 `running + engine_run_id` 供调度器轮询。检查契约的适配器执行也在运行态，内核只根据 findings 做规则/门禁判定。
   - 调度器按引擎名记录运行、持有服务锁、轮询并释放锁；`schedule` 命令负责实例调度，`schedule change` 只按 CHG 的受影响实体启动复跑。
@@ -511,15 +511,18 @@ checked_at: 2026-12-16T08:00:00Z
 
 目标布局（实现分阶段迁移）：
 
-```text
-closed_loop/                    # 独立内核包：模型、定义解析、规则/门禁、流程校验、运行记录契约、CLI
-  builtin/                      # 固定编排原语、基线能力契约
-closed_loop_runtime/            # 运行态包：调度、服务锁、引擎适配、本地 runner、运行注册表、CLI
-pipeline/                       # 项目控制面：流程定义、绑定、policy、运行状态
-  flows/                        # 引擎无关 Flow DSL
-  adapters/                     # 引擎适配器（DSH 编译）
-  bindings.yaml
-  policy.yaml
+framework/                      # 独立框架子项目（可独立发布）
+  kernel/closed_loop/           # 内核：模型、定义解析、规则/门禁、流程校验、运行记录契约、CLI
+    builtin/                    # 固定编排原语、基线能力契约
+  runtime/closed_loop_runtime/  # 运行态：调度、服务锁、引擎适配、本地 runner、运行注册表、CLI
+  contracts/document_contracts/ # Profile 与文档契约
+  pipeline/                     # 项目控制面模板：流程定义、绑定、policy、运行状态
+    flows/                      # 引擎无关 Flow DSL
+    adapters/                   # 引擎适配器（DSH 编译）
+    bindings.yaml
+    policy.yaml
+  install.py                    # 框架安装器
+  tests/                        # 框架测试
 knowledge/
   templates/                    # 项目级 Profile 覆盖（沿用 document_contracts）
   rules/                        # 项目级 Rule Pack
@@ -540,12 +543,27 @@ docs/
 | P1（已完成） | trace/issue/change/pipeline 的确定性规则直接迁入内核；删除旧脚本、旧命令、旧调用方式 | 旧入口不存在；调用方全部切到内核命令；关系不变量测试通过 |
 | P1.5（已完成） | 用 CHG/revision/dispositions 模型替换旧 phase 变更模型，更新 `sw-change-propagator` | 旧阶段变更命令和模型删除，只保留一套变更语义 |
 | P2（已完成） | 文档定义升级为 Profile；安全/功能/性能规则迁到 Rule Pack；建立检查契约和 finding | requirements/feature-design/service-design/e2e/plan 补齐 evidence_slots（service-design 变体继承 default；document-project 模板为动态 Handlebars，无稳定 section）；service-design 1.1 与 requirements/feature-design/e2e 的领域规则迁入内置 Rule Pack；检查契约、可变检查适配器、section 证据提取均可用 |
-| P3（已完成） | `pipeline` 模板改为流程定义 + 能力绑定；移除模板/policy 中的 skill 名 | `pipeline/flows/*.yaml` 为引擎无关 Flow DSL，无 skill/DSH 字段；能力契约与绑定驱动实现；`pipeline/adapters/dsh.py` 编译为 DSH YAML 模板 |
-| P4（已完成） | 接 DSH 适配、服务锁、调度和变更重跑 | `closed_loop_runtime/engines.py` 提供本地与桥接引擎，`closed_loop_runtime/scheduler.py` 按运行注册表、服务锁和引擎轮询调度，`pipeline/adapters/dsh.py` 是 DSH 编译+桥接适配器；`closed_loop/rerun.py` 从 CHG 推导复跑并强制 `verify-change` 有新运行证据；DSH 与本地运行器共享同一份流程/契约/绑定 |
+| P3（已完成） | `pipeline` 模板改为流程定义 + 能力绑定；移除模板/policy 中的 skill 名 | `framework/pipeline/flows/*.yaml` 为引擎无关 Flow DSL，无 skill/DSH 字段；能力契约与绑定驱动实现；`framework/pipeline/adapters/dsh.py` 编译为 DSH YAML 模板 |
+| P4（已完成） | 接 DSH 适配、服务锁、调度和变更重跑 | `framework/runtime/closed_loop_runtime/engines.py` 提供本地与桥接引擎，`framework/runtime/closed_loop_runtime/scheduler.py` 按运行注册表、服务锁和引擎轮询调度，`framework/pipeline/adapters/dsh.py` 是 DSH 编译+桥接适配器；`framework/kernel/closed_loop/rerun.py` 从 CHG 推导复跑并强制 `verify-change` 有新运行证据；DSH 与本地运行器共享同一份流程/契约/绑定 |
 | P5（已完成） | 打包分发、安装脚本 | `install.py`/`package.py` 始终安装内核 wheel，默认只安装绑定的能力适配器和 bootstrap 技能；`--adapters`/`--all-skills`/`--minimal` 可选集合；Agent 模板与 OpenCode 副本跟随选择；安装记录包含适配器；升级清理旧 `pipeline/pipeline.py`、旧导出器与旧 JSON 模板，不再安装旧闭包脚本 |
 | P6（已完成） | 内核/运行态边界收口 | `closed_loop` 只保留定义校验、流程环检测、实体一致性、可追溯性、规则/门禁与运行记录契约；调度、服务锁、引擎适配、本地 runner、检查适配器执行与运行注册表迁入 `closed_loop_runtime`；安装为内核 wheel + runtime wheel + 所需能力适配器 |
+| P7（已完成） | 仓库内框架/技能包隔离 | 框架迁入 `framework/`：`kernel/closed_loop`、`runtime/closed_loop_runtime`、`contracts/document_contracts`、`pipeline/`、独立 `install.py` 与 `tests/`；三包各有 pyproject；根安装器只组合技能适配器与框架安装；独立发行物可单独构建 |
 
 不保留旧 CLI、旧数据模型或旧目录的兼容承诺；切换直接完成，旧实现同批次删除。
+
+P7 后的源码布局：
+
+```text
+framework/
+  kernel/pyproject.toml + closed_loop/
+  runtime/pyproject.toml + closed_loop_runtime/
+  contracts/pyproject.toml + document_contracts/
+  pipeline/
+  install.py
+  tests/
+skills/ agents/ hooks/        # 技能适配包与平台接入
+install.py / package.py       # 技能包安装与组合分发
+```
 
 P6 后的安装形态：
 
@@ -603,8 +621,8 @@ selected skill adapters + bootstrap skills    # 按绑定/显式选择安装
 6. 测试覆盖上述行为，并提供运行命令示例。
 
 P1 已完成直接替换：`traceability`、`issue`、`change` 与 pipeline 控制面已迁入
-`closed_loop`（[traceability.py](../closed_loop/traceability.py)、[issues.py](../closed_loop/issues.py)、
-[changes.py](../closed_loop/changes.py)、[control.py](../closed_loop/control.py)），旧 skill 脚本、根目录
+`closed_loop`（[traceability.py](../framework/kernel/closed_loop/traceability.py)、[issues.py](../framework/kernel/closed_loop/issues.py)、
+[changes.py](../framework/kernel/closed_loop/changes.py)、[control.py](../framework/kernel/closed_loop/control.py)），旧 skill 脚本、根目录
 `change.py` 和 `pipeline/pipeline.py` 已删除。P1.5 已将旧 phase 变更模型替换为 CHG / revision /
 dispositions 模型，`sw-change-propagator` 已按新模型重写。
 

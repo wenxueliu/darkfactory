@@ -7,8 +7,6 @@ import closed_loop
 import closed_loop_runtime
 
 
-ROOT = Path(__file__).resolve().parents[1]
-
 
 def test_kernel_package_does_not_contain_runtime_drivers() -> None:
     kernel = Path(closed_loop.__file__).resolve().parent

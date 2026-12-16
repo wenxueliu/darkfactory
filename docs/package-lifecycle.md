@@ -110,6 +110,29 @@ _context/config.user.yaml
 问答完成相同的参数收集和初始化。脚本最终仍调用 `package.py init`，因此两条路径
 使用同一套幂等、保留已有配置的实现。
 
+## 框架源码与独立安装
+
+源码仓库中框架位于 `framework/`，包含独立的内核、运行态、契约和项目控制面模板：
+
+```text
+framework/
+├── kernel/closed_loop
+├── runtime/closed_loop_runtime
+├── contracts/document_contracts
+├── pipeline/
+├── install.py
+└── tests/
+```
+
+只安装框架（不安装 skills）时：
+
+```bash
+python framework/install.py --target /path/to/project
+```
+
+根安装器 `install.py` 在安装 skills 时会复用这个框架安装器；框架的三个包各有
+`pyproject.toml`，也可以分别构建和发布。
+
 ## 仓库结构
 
 发布目录只维护 `packages/`：

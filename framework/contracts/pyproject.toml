@@ -5,12 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "harness-document-contracts"
 version = "1.0.0"
-description = "Machine-layer document contracts and closed-loop framework for Harness"
+description = "Machine-layer document contracts and artifact profile resolution for Harness"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0"]
 
 [tool.setuptools]
-packages = ["document_contracts", "closed_loop", "closed_loop_runtime"]
-
-[tool.setuptools.package-data]
-closed_loop = ["builtin/**/*.yaml"]
+packages = ["document_contracts"]
