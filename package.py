@@ -80,6 +80,7 @@ PACKAGE_DIRS = (
     "pipeline",
     "document_contracts",
     "closed_loop",
+    "closed_loop_runtime",
     ".claude-plugin",
     ".codex-plugin",
     ".opencode",

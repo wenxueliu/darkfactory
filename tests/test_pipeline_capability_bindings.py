@@ -100,7 +100,7 @@ def test_dsh_engine_compiles_flow_and_delegates_to_bridge(tmp_path: Path) -> Non
     import json
 
     from closed_loop.definitions import load_bindings, load_capabilities, load_workflows
-    from closed_loop.engines import EngineRequest
+    from closed_loop_runtime.engines import EngineRequest
 
     capture = tmp_path / "capture.json"
     bridge = tmp_path / "bridge.py"
@@ -145,8 +145,8 @@ def test_dsh_engine_compiles_flow_and_delegates_to_bridge(tmp_path: Path) -> Non
 
 
 def test_local_engine_refuses_agent_flow_before_creating_a_run(tmp_path: Path) -> None:
-    from closed_loop.engines import LocalEngine
-    from closed_loop.scheduler import Scheduler
+    from closed_loop_runtime.engines import LocalEngine
+    from closed_loop_runtime.scheduler import Scheduler
     from closed_loop.errors import DefinitionError
     from closed_loop.definitions import load_workflows
     import pytest

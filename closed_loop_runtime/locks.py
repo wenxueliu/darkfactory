@@ -17,8 +17,8 @@ from typing import Any, Iterable, Mapping
 
 import yaml
 
-from .errors import ClosedLoopError
-from .storage import file_mutex, utc_now
+from closed_loop.errors import ClosedLoopError
+from closed_loop.storage import file_mutex, utc_now
 
 
 DEFAULT_LOCK_TTL_MINUTES = 120.0
@@ -226,7 +226,7 @@ class LockManager:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python3 -m closed_loop lock")
+    parser = argparse.ArgumentParser(prog="python3 -m closed_loop_runtime lock")
     parser.add_argument("--project-root", default=".")
     sub = parser.add_subparsers(dest="command", required=True)
     status = sub.add_parser("status", help="show active service locks")

@@ -73,8 +73,8 @@ python package.py init \
 - `--minimal`：仅安装四个核心入口技能。
 - `--adapters sw-a,sw-b`：显式指定适配器集合（可重复，逗号分隔）。
 
-安装器总是安装内核 `harness-closed-loop` 与
-`harness-document-contracts` 两个 wheel；技能适配器按上面的选择单独复制。
+安装器总是安装内核 `harness-closed-loop`、`harness-document-contracts` 以及运行态
+`harness-closed-loop-runtime` 三个 wheel；技能适配器按上面的选择单独复制。
 Agent 模板只为选中的技能安装，OpenCode 的 `skills/` 也使用同一选择。
 `<target>/.harness/installation.json` 记录平台和已安装的 `adapters`，方便 Agent
 核对。同参数重复安装是字节级幂等的：包名、版本、scope、平台集合和适配器集合

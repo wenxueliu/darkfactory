@@ -5,9 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import uuid
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +15,6 @@ from .definitions import (
     load_builtin_check_contracts,
     load_builtin_rule_packs,
     load_capabilities,
-    load_check_bindings,
     load_check_contracts,
     load_data,
     load_findings,
@@ -26,9 +24,8 @@ from .definitions import (
     parse_datetime,
 )
 from .errors import ClosedLoopError
-from .models import GateResult, ValidationProblem, Workflow
-from .rules import collect_rules, evaluate_rules
-from .runner import Runner
+from .models import GateResult, ValidationProblem
+from .rules import evaluate_rules
 from .workflow import validate_workflow
 
 
@@ -51,13 +48,6 @@ def _human_lines(payload: dict[str, Any]) -> list[str]:
             )
             for problem in item["problems"]:
                 lines.append(f"  [{problem['code']}] {problem['message']}")
-        return lines
-    if "run" in payload:
-        run = payload["run"]
-        lines = [f"RUN {run['run_id']} {run['status']}"]
-        for node in run["nodes"]:
-            lines.append(f"  {node['status']:10} {node['id']} ({node['uses']})")
-        lines.append(f"  record: {payload['record_path']}")
         return lines
     if "rules" in payload:
         lines = [f"GATE {'PASS' if payload['passed'] else 'FAIL'}"]
@@ -98,55 +88,6 @@ def _cmd_validate_flow(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
-def _select_workflow(workflows: dict[str, Workflow], wanted: str | None) -> Workflow:
-    if wanted is None:
-        if len(workflows) == 1:
-            return next(iter(workflows.values()))
-        raise ClosedLoopError(
-            "workflow file defines multiple workflows; pass --workflow-id"
-        )
-    if wanted in workflows:
-        return workflows[wanted]
-    matches = [
-        workflow for ref, workflow in workflows.items()
-        if ref.split("@", 1)[0] == wanted
-    ]
-    if len(matches) == 1:
-        return matches[0]
-    raise ClosedLoopError(
-        f"workflow not found or ambiguous: {wanted}; available: "
-        + ", ".join(workflows)
-    )
-
-
-def _new_run_id() -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return f"run-{stamp}-{uuid.uuid4().hex[:6]}"
-
-
-def _cmd_run(args: argparse.Namespace) -> int:
-    workflows = load_workflows(args.workflow)
-    workflow = _select_workflow(workflows, args.workflow_id)
-    capabilities = load_capabilities(args.capabilities)
-    bindings = load_bindings(args.bindings)
-    run_id = args.run_id or _new_run_id()
-    runner = Runner(
-        args.workspace,
-        capabilities=capabilities,
-        bindings=bindings,
-        run_dir=args.run_dir,
-    )
-    record = runner.run(workflow, run_id)
-    payload = {
-        "ok": record["status"] == "succeeded",
-        "run_id": run_id,
-        "record_path": str(runner.run_dir / f"{run_id}.yaml"),
-        "run": record,
-    }
-    _emit(payload, args)
-    return 0 if payload["ok"] else 1
-
-
 def _parse_as_of(value: str | None) -> datetime | None:
     if value is None:
         return None
@@ -173,18 +114,6 @@ def _cmd_evaluate_rules(args: argparse.Namespace) -> int:
             raise ClosedLoopError("rule evaluation data must be a mapping")
         data = {**data, **extra}
     findings = list(load_findings(args.findings)) if args.findings else []
-    if args.check_bindings:
-        from .check_runner import run_check_adapters
-
-        rules = collect_rules(packs.values(), args.artifact_type)
-        findings.extend(
-            run_check_adapters(
-                rules,
-                data,
-                load_check_bindings(args.check_bindings),
-                artifact_type=args.artifact_type,
-            )
-        )
     waivers = load_waivers(args.waivers) if args.waivers else ()
     result = evaluate_rules(
         packs.values(),
@@ -302,19 +231,6 @@ def _parser() -> argparse.ArgumentParser:
     validate_flow.add_argument("--json", action="store_true")
     validate_flow.set_defaults(handler=_cmd_validate_flow)
 
-    run = sub.add_parser(
-        "run", help="run a workflow with local command adapters"
-    )
-    run.add_argument("--workflow", type=Path, required=True)
-    run.add_argument("--workflow-id", default=None)
-    run.add_argument("--capabilities", type=Path, required=True)
-    run.add_argument("--bindings", type=Path, required=True)
-    run.add_argument("--workspace", type=Path, default=Path("."))
-    run.add_argument("--run-id", default=None)
-    run.add_argument("--run-dir", type=Path, default=None)
-    run.add_argument("--json", action="store_true")
-    run.set_defaults(handler=_cmd_run)
-
     evaluate = sub.add_parser(
         "evaluate-rules", help="evaluate rule packs against a canonical artifact model"
     )
@@ -324,7 +240,6 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--data", type=Path, default=None)
     evaluate.add_argument("--artifact-type", default=None)
     evaluate.add_argument("--findings", type=Path, default=None)
-    evaluate.add_argument("--check-bindings", type=Path, default=None)
     evaluate.add_argument("--waivers", type=Path, default=None)
     evaluate.add_argument("--as-of", default=None)
     evaluate.add_argument("--json", action="store_true")
@@ -363,7 +278,7 @@ def _parser() -> argparse.ArgumentParser:
     issue.set_defaults(handler=_cmd_issue)
 
     control = sub.add_parser(
-        "control", help="deterministic control-plane commands (gates, change apply, dispatch)"
+        "control", help="deterministic kernel checks, gates, and change closure"
     )
     control.add_argument("arguments", nargs=argparse.REMAINDER)
     control.set_defaults(handler=_cmd_control)
@@ -398,15 +313,6 @@ def main(argv: list[str] | None = None) -> int:
         from .changes import main as change_main
 
         return change_main(arguments[1:])
-    if arguments and arguments[0] == "schedule":
-        from .scheduler import main as schedule_main
-
-        return schedule_main(arguments[1:])
-    if arguments and arguments[0] == "lock":
-        from .locks import main as lock_main
-
-        return lock_main(arguments[1:])
-
     parser = _parser()
     args = parser.parse_args(arguments)
     try:

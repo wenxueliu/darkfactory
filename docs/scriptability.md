@@ -61,8 +61,9 @@ python scripts/skill_lint.py --skill sw-setup --strict
 
 仓库已经有一个 pip 安装的共享层 `document_contracts`（`resolve` / `validate`，分层覆盖 + YAML 规则引擎）。
 候选 2、3、10 是跨技能规则，应扩展这一层，而不是复制 N 份脚本；
-追溯、缺陷和变更等闭环关系规则已开始迁入独立内核 `closed_loop`（见
-[closed-loop-framework.md](closed-loop-framework.md)），不再由各技能私有脚本承载。
+追溯、缺陷和变更等闭环关系规则及校验已迁入独立内核 `closed_loop`（见
+[closed-loop-framework.md](closed-loop-framework.md)），运行时调度、锁和引擎适配在
+`closed_loop_runtime`；这些规则不再由各技能私有脚本承载。
 `kb-*.py`、`adrkit`、`works.py` 这类尚未进入闭环内核的领域脚本暂留原处。
 每个新脚本的硬性要求：
 

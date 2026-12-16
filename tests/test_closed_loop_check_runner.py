@@ -6,7 +6,8 @@ from pathlib import Path
 
 import yaml
 
-from closed_loop.cli import main
+from closed_loop.cli import main as kernel_main
+from closed_loop_runtime.cli import main
 
 
 CHECK_SCRIPT = """
@@ -136,7 +137,7 @@ def test_extract_command_outputs_section_model(tmp_path: Path, capsys) -> None:
     document = tmp_path / "design.md"
     _document(document)
 
-    code = main(["extract", "--document", str(document), "--json"])
+    code = kernel_main(["extract", "--document", str(document), "--json"])
 
     payload = json.loads(capsys.readouterr().out)
     assert code == 0

@@ -30,7 +30,7 @@ from closed_loop.definitions import (
     load_capabilities,
     load_workflows,
 )
-from closed_loop.engines import BridgeEngine, EngineRequest
+from closed_loop_runtime.engines import BridgeEngine, EngineRequest
 from closed_loop.models import AdapterBinding, Workflow
 from closed_loop.workflow import validate_workflow
 

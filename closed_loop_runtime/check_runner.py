@@ -7,8 +7,8 @@ import subprocess
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from .models import CheckBinding, Finding, Rule
-from .rules import BUILTIN_EVIDENCE_CHECK
+from closed_loop.models import CheckBinding, Finding, Rule
+from closed_loop.rules import BUILTIN_EVIDENCE_CHECK
 
 
 def _failed_findings(

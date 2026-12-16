@@ -47,7 +47,8 @@ python package.py init --target /path/to/project --platform all
 ```
 
 The installer always installs the kernel (`harness-closed-loop` and
-`harness-document-contracts` wheels) and only the needed skill adapters:
+`harness-document-contracts` wheels) and the runtime
+(`harness-closed-loop-runtime`), and only the needed skill adapters:
 
 - default: skill adapters referenced by `pipeline/bindings.yaml` plus the
   bootstrap skills (`sw-setup`, `sw-knowledge-agent`, `using-harness`);
@@ -114,7 +115,7 @@ python3 -m closed_loop change approve \
 
 The controller applies an approved CHG with
 `python3 -m closed_loop control apply-change`, starts reruns with
-`python3 -m closed_loop schedule change`, and closes it with `verify-change`
+`python3 -m closed_loop_runtime schedule change`, and closes it with `verify-change`
 only after every required rerun has a succeeded run record. See [the change request guide](skills/sw-change-propagator/references/change-propagation.md).
 
 #### Claude Code
@@ -155,8 +156,8 @@ After initialization, put every source repository to be modified under `services
 
 Use `python install.py --target /path/to/project --claude` (or choose
 `--codex`, `--dsh`, `--adapters`, or `--all-skills`). The installer copies only
-the selected skill adapters and installs the kernel as wheels; manual copying
-of the entire `skills/` tree is no longer required.
+the selected skill adapters and installs the kernel and runtime as wheels;
+manual copying of the entire `skills/` tree is no longer required.
 
 **Step 4: Update `.gitignore`**
 

@@ -8,7 +8,7 @@ import yaml
 
 from closed_loop.definitions import load_bindings, load_capabilities, load_workflows
 from closed_loop.models import AdapterBinding, AdapterSpec
-from closed_loop.runner import Runner
+from closed_loop_runtime.runner import Runner
 
 
 def _write(path: Path, data: object) -> None:

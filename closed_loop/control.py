@@ -6,7 +6,7 @@ Commands implemented here:
     check-preconditions       validate a stage entry before work starts
     gate                      evaluate one gate (and optional check class)
     apply-change              apply an approved CHG to the control plane
-    dispatch                  compute ready tasks and per-service queues
+    verify-change             close a change after required reruns passed
     check-release-readiness   T5 preflight wrapper (read-only)
     check-change-apply        T6 apply wrapper (read-only)
 
@@ -31,14 +31,19 @@ try:
 except ImportError as exc:  # pragma: no cover - depends on install env
     raise RuntimeError("closed_loop control requires PyYAML >= 6.0") from exc
 
+from .task_index import (
+    load_tasks as _load_tasks,
+    normalise_deps as _normalise_deps,
+    rebuild_task_index as _rebuild_task_index,
+    task_complete as _task_complete,
+)
+
 
 SCHEMA_VERSION = 1
 DONE_TASK_STATUSES = {"done"}
 CLOSED_ISSUE_STATUSES = {"closed", "duplicate", "wontfix"}
 ACTIVE_CASE_STATUSES = {"active", "passing", "failing"}
 PASS_RESULTS = {"pass"}
-RETIRED_TASK_STATUSES = {"cancelled", "superseded"}
-PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 STAGES = {"design", "dev", "verify", "fix", "release", "change"}
 GATE_CLASSES = {
     "G1": {"design", "tasks"},
@@ -204,64 +209,6 @@ def _requirement_acs(requirement: dict[str, Any], root: Path, requirement_id: st
                     "status": "active",
                 }
     return result
-
-
-def _task_files(root: Path) -> list[Path]:
-    directory = root / "knowledge" / "tasks"
-    if not directory.is_dir():
-        return []
-    return [
-        path for path in sorted(directory.glob("*.yaml"))
-        if path.name != "index.yaml" and path.parent == directory
-    ]
-
-
-def _load_tasks(root: Path, requirement_id: str | None = None) -> list[dict[str, Any]]:
-    tasks: list[dict[str, Any]] = []
-    for path in _task_files(root):
-        data = _read_yaml(path)
-        if not isinstance(data, dict) or not data.get("id"):
-            continue
-        if requirement_id and data.get("requirement_id") != requirement_id:
-            continue
-        data["_path"] = path
-        tasks.append(data)
-    tasks.sort(key=lambda item: str(item.get("id")))
-    return tasks
-
-
-def _normalise_deps(task: dict[str, Any]) -> list[str]:
-    deps: list[str] = []
-    for raw in _as_list(task.get("depends_on")):
-        if isinstance(raw, dict):
-            value = raw.get("task_id") or raw.get("id")
-        else:
-            value = raw
-        if value:
-            deps.append(str(value))
-    return deps
-
-
-def _task_complete(task: dict[str, Any], by_id: dict[str, dict[str, Any]],
-                   seen: set[str] | None = None) -> bool:
-    """done/cancelled are terminal; superseded follows its successor."""
-    task_id = str(task.get("id"))
-    seen = set() if seen is None else seen
-    if task_id in seen:
-        return False
-    seen.add(task_id)
-    status = str(task.get("status") or "")
-    if status in {"done", "cancelled"}:
-        return True
-    if status == "superseded":
-        successor_id = str((task.get("links") or {}).get("superseded_by") or "")
-        successor = by_id.get(successor_id)
-        return bool(successor and _task_complete(successor, by_id, seen))
-    return False
-
-
-def _task_priority(task: dict[str, Any]) -> int:
-    return PRIORITY_ORDER.get(str(task.get("priority") or "P3"), 9)
 
 
 def _case_files(root: Path) -> Iterable[tuple[dict[str, Any], Path, dict[str, Any]]]:
@@ -1667,138 +1614,6 @@ def cmd_apply_change(root: Path, change_id: str, instance_id: str,
 # --------------------------------------------------------------------------- #
 
 
-def _task_summary(task: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "task_id": str(task.get("id")),
-        "service_id": str(task.get("service_id") or ""),
-        "status": str(task.get("status") or "proposed"),
-        "validity": str(task.get("validity") or "valid"),
-        "priority": str(task.get("priority") or "P3"),
-        "depends_on": _normalise_deps(task),
-        "wave": task.get("wave"),
-        "service_order": task.get("service_order"),
-    }
-
-
-def _build_task_index(root: Path) -> dict[str, Any]:
-    tasks = _load_tasks(root)
-    by_id = {str(task.get("id")): task for task in tasks}
-    done = {task_id for task_id, task in by_id.items() if _task_complete(task, by_id)}
-    blocked_by: dict[str, list[str]] = {}
-    for task in tasks:
-        if task.get("status") in DONE_TASK_STATUSES | RETIRED_TASK_STATUSES:
-            continue
-        missing = [dep for dep in _normalise_deps(task) if dep not in done]
-        if missing:
-            blocked_by[str(task.get("id"))] = missing
-    groups: dict[str, list[dict[str, Any]]] = {}
-    for task in tasks:
-        if task.get("status") in RETIRED_TASK_STATUSES | DONE_TASK_STATUSES:
-            continue
-        groups.setdefault(str(task.get("service_id") or "_unassigned"), []).append(task)
-    service_queues: dict[str, list[str]] = {}
-    for service, items in groups.items():
-        items.sort(key=lambda item: (
-            int(item.get("service_order") or 9999),
-            _task_priority(item),
-            str(item.get("created_at") or ""),
-            str(item.get("id")),
-        ))
-        service_queues[service] = [str(item.get("id")) for item in items]
-    ready: list[dict[str, Any]] = []
-    for service, queue in service_queues.items():
-        if not queue:
-            continue
-        head = by_id[queue[0]]
-        if head.get("status") in {"proposed", "ready"} and head.get("validity", "valid") == "valid" \
-                and not blocked_by.get(str(head.get("id"))):
-            ready.append(_task_summary(head))
-    index = {
-        "schema_version": SCHEMA_VERSION,
-        "generated_at": _now(),
-        "tasks": [_task_summary(task) for task in tasks],
-        "service_queues": service_queues,
-        "ready": ready,
-        "blocked_by": blocked_by,
-    }
-    _write_yaml(root / "knowledge" / "tasks" / "index.yaml", index)
-    return index
-
-
-def _rebuild_task_index(root: Path) -> None:
-    _build_task_index(root)
-
-
-def compute_dispatch(root: Path, requirement_id: str | None = None,
-                     apply_ready: bool = False) -> dict[str, Any]:
-    """Compute the ready set and service queues without printing anything."""
-    tasks = _load_tasks(root, requirement_id)
-    if requirement_id:
-        # Keep the index global but compute a requirement-scoped view.
-        scoped_ids = {str(task.get("id")) for task in tasks}
-    else:
-        scoped_ids = set()
-    index = _build_task_index(root)
-    by_id = {str(task.get("id")): task for task in _load_tasks(root)}
-    locks = _read_locks(root).get("services") or {}
-    active_locks = {
-        service: lock for service, lock in locks.items()
-        if _lock_is_active(lock)
-    }
-    ready: list[dict[str, Any]] = []
-    blocked_by: dict[str, list[str]] = {}
-    queues: dict[str, list[str]] = {}
-    for service, queue in index["service_queues"].items():
-        scoped = [task_id for task_id in queue if not scoped_ids or task_id in scoped_ids]
-        if not scoped:
-            continue
-        queues[service] = scoped
-        head_id = scoped[0]
-        head = by_id.get(head_id)
-        if head is None:
-            continue
-        missing = list(index["blocked_by"].get(head_id) or [])
-        if missing:
-            blocked_by[head_id] = missing
-            continue
-        if service in active_locks:
-            blocked_by[head_id] = [f"service_lock:{active_locks[service].get('instance_id')}"]
-            continue
-        if head.get("status") not in {"proposed", "ready"}:
-            blocked_by[head_id] = [f"status:{head.get('status')}"]
-            continue
-        if head.get("validity", "valid") != "valid":
-            blocked_by[head_id] = [f"validity:{head.get('validity')}"]
-            continue
-        if apply_ready:
-            path = head.get("_path")
-            if path:
-                head["status"] = "ready"
-                head["updated_at"] = _now()
-                _write_yaml(path, {key: value for key, value in head.items() if not key.startswith("_")})
-        ready.append(_task_summary(head))
-    payload = _payload(
-        True,
-        command="dispatch",
-        requirement_id=requirement_id,
-        ready=ready,
-        blocked_by=blocked_by,
-        service_queues=queues,
-        locks=active_locks,
-        applied=apply_ready,
-    )
-    if apply_ready:
-        _rebuild_task_index(root)
-    return payload
-
-
-def cmd_dispatch(root: Path, requirement_id: str | None, apply_ready: bool,
-                 as_json: bool) -> int:
-    payload = compute_dispatch(root, requirement_id, apply_ready)
-    _print_payload(payload, as_json)
-    return 0
-
-
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
@@ -1849,135 +1664,6 @@ def cmd_check_change_apply(root: Path, context_path: Path, as_json: bool) -> int
     return 0 if not failures else 1
 
 
-def cmd_next_instance_id(root: Path, stage: str, date: str | None, as_json: bool) -> int:
-    from .registry import RunRegistry
-
-    instance_id = RunRegistry(root).next_instance_id(stage, date=date)
-    if as_json:
-        _print_payload(_payload(True, command="next-instance-id", instance_id=instance_id), True)
-    else:
-        print(instance_id)
-    return 0
-
-
-def cmd_register_run(root: Path, args: argparse.Namespace) -> int:
-    from types import SimpleNamespace
-
-    from .registry import RunRegistry
-
-    registry = RunRegistry(root)
-    stages = {
-        "design": "design", "dev": "dev", "verify": "verify",
-        "fix": "fix", "release": "release", "change": "change",
-    }
-    if args.stage not in stages:
-        raise PipelineError(f"unknown stage: {args.stage}")
-    requirement_ids = (
-        [item.strip() for item in args.requirements.split(",") if item.strip()]
-        if args.requirements else None
-    )
-    params = {
-        key: value for key, value in {
-            "requirement_id": args.requirement,
-            "requirement_ids": requirement_ids,
-            "task_id": args.task,
-            "issue_id": args.issue,
-            "change_id": args.change,
-            "release_id": args.release,
-        }.items() if value not in (None, [])
-    }
-    existing = registry.get(args.instance)
-    if existing is None:
-        flow = SimpleNamespace(
-            id=args.template, version=int(args.template_version),
-            stage=stages[args.stage],
-        )
-        record = registry.create(
-            args.instance,
-            flow=flow,
-            engine=args.engine,
-            params=params,
-            stage=stages[args.stage],
-            requirement_id=args.requirement,
-            requirement_ids=requirement_ids,
-            task_id=args.task,
-            issue_id=args.issue,
-            change_id=args.change,
-            release_id=args.release,
-        )
-        if args.engine_run:
-            record = registry.update(args.instance, engine_run_id=args.engine_run)
-    else:
-        updates: dict[str, Any] = {}
-        if args.engine_run and not existing.get("engine_run_id"):
-            updates["engine_run_id"] = args.engine_run
-        for key, value in params.items():
-            if value not in (None, []) and not existing.get(key):
-                updates[key] = value
-        if updates:
-            record = registry.update(args.instance, **updates)
-        else:
-            record = existing
-    payload = _payload(True, command="register-run", **{
-        key: value for key, value in record.items()
-        if not str(key).startswith("_") and key in {
-            "instance_id", "engine", "engine_run_id", "template_id",
-            "template_version", "stage", "status", "params",
-        }
-    })
-    _print_payload(payload, args.json)
-    return 0
-
-
-def cmd_close_run(root: Path, args: argparse.Namespace) -> int:
-    from .locks import LockManager
-    from .registry import RunRegistry
-
-    registry = RunRegistry(root)
-    record = registry.get(args.instance)
-    if record is None:
-        raise PipelineError(f"run not found: {args.instance}")
-    gates = [
-        item for item in (record.get("gate_results") or [])
-        if isinstance(item, dict)
-    ]
-    if args.gate:
-        gate_result = {
-            "gate": args.gate,
-            "status": args.gate_status or "PASS",
-            "checked_at": _now(),
-            "instance_id": args.instance,
-            "failures": [],
-        }
-        gates = [
-            item for item in gates
-            if item.get("gate") != args.gate
-        ] + [gate_result]
-    finished_at = _now()
-    record = registry.update(
-        args.instance,
-        status=args.status,
-        finished_at=finished_at,
-        gate_results=gates,
-        duration_seconds=(
-            (datetime.fromisoformat(finished_at.replace("Z", "+00:00"))
-             - datetime.fromisoformat(str(record.get("started_at")).replace("Z", "+00:00"))
-             ).total_seconds()
-            if record.get("started_at") else None
-        ),
-    )
-    released = LockManager(root).release_instance(args.instance)
-    payload = _payload(
-        True,
-        command="close-run",
-        instance_id=args.instance,
-        status=args.status,
-        released_locks=released,
-    )
-    _print_payload(payload, args.json)
-    return 0
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python3 -m closed_loop control")
     parser.add_argument("--project-root", default=".", help="project root (default: .)")
@@ -2013,39 +1699,6 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("--instance", required=True)
     verify.add_argument("--dry-run", action="store_true")
     verify.add_argument("--json", action="store_true")
-
-    dispatch = sub.add_parser("dispatch", help="compute ready tasks")
-    dispatch.add_argument("--requirement", default=None)
-    dispatch.add_argument("--apply", action="store_true")
-    dispatch.add_argument("--json", action="store_true")
-
-    next_id = sub.add_parser("next-instance-id", help="allocate a logical instance id")
-    next_id.add_argument("--stage", required=True, choices=sorted(STAGES))
-    next_id.add_argument("--date", default=None)
-    next_id.add_argument("--json", action="store_true")
-
-    register = sub.add_parser("register-run", help="record an engine run id")
-    register.add_argument("--instance", required=True)
-    register.add_argument("--engine-run", default=None)
-    register.add_argument("--engine", default="dsh-sop")
-    register.add_argument("--template", required=True)
-    register.add_argument("--template-version", type=int, default=1)
-    register.add_argument("--stage", required=True, choices=sorted(STAGES))
-    register.add_argument("--requirement", default=None)
-    register.add_argument("--requirements", default=None)
-    register.add_argument("--task", default=None)
-    register.add_argument("--issue", default=None)
-    register.add_argument("--change", default=None)
-    register.add_argument("--release", default=None)
-    register.add_argument("--json", action="store_true")
-
-    close = sub.add_parser("close-run", help="finish a run and release its locks")
-    close.add_argument("--instance", required=True)
-    close.add_argument("--status", required=True,
-                       choices=["queued", "running", "paused", "succeeded", "failed", "aborted", "superseded"])
-    close.add_argument("--gate", default=None)
-    close.add_argument("--gate-status", default=None)
-    close.add_argument("--json", action="store_true")
     return parser
 
 
@@ -2065,14 +1718,6 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_apply_change(root, args.change, args.instance, args.dry_run, args.json)
         if args.command == "verify-change":
             return cmd_verify_change(root, args.change, args.instance, args.dry_run, args.json)
-        if args.command == "dispatch":
-            return cmd_dispatch(root, args.requirement, args.apply, args.json)
-        if args.command == "next-instance-id":
-            return cmd_next_instance_id(root, args.stage, args.date, args.json)
-        if args.command == "register-run":
-            return cmd_register_run(root, args)
-        if args.command == "close-run":
-            return cmd_close_run(root, args)
         raise PipelineError(f"unknown command: {args.command}")
     except PipelineError as exc:
         print(f"error: {exc}", file=sys.stderr)

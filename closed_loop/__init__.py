@@ -1,9 +1,10 @@
 """Skill-independent closed-loop delivery framework kernel.
 
 The package owns versioned capability contracts, workflow validation, rule
-pack evaluation, artifact profile compatibility, and a minimal local runner.
-It has no dependency on the skill directories: a skill is only one possible
-adapter implementation.
+pack evaluation, artifact profile compatibility, traceability, gates, and the
+run-record contract. Scheduling, service locks, engines, and runners live in
+``closed_loop_runtime`` and depend on this kernel; the kernel never imports the
+runtime or any skill directory.
 """
 
 from .errors import (

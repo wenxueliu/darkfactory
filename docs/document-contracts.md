@@ -17,15 +17,16 @@ Skill 内置：skills/<owner-skill>/references/document-definitions/
 机器层以 pip 包安装到执行安装命令的 Python 环境，不会写入工作区目录。安装完成后：
 
 - `harness-document-contracts` 提供 `document_contracts`：`python3 -m document_contracts resolve|validate ...`。
-- `harness-closed-loop` 提供闭环框架 `closed_loop`：`python3 -m closed_loop ...`（trace、issue、流程、规则等）。
-- hooks 用同一解释器 `import document_contracts`；skills 用同一解释器执行 `python3 -m closed_loop`。安装时运行 `python3 package.py ...` 的解释器必须与之后使用的 `python3` 一致。
+- `harness-closed-loop` 提供内核 `closed_loop`：`python3 -m closed_loop ...`（校验、trace、issue、规则、门禁、变更闭合）。
+- `harness-closed-loop-runtime` 提供运行态 `closed_loop_runtime`：`python3 -m closed_loop_runtime ...`（调度、锁、本地 runner、引擎适配、检查适配器执行）。
+- hooks 用同一解释器 `import document_contracts`；skills 用同一解释器执行内核与运行态命令。安装时运行 `python3 package.py ...` 的解释器必须与之后使用的 `python3` 一致。
 - 运行时依赖 `PyYAML>=6.0` 会在安装前检查，缺失时自动安装。
 
 系统 Python 受 PEP 668（externally managed）限制时，安装会失败并给出提示：使用虚拟环境，或显式传 `--break-system-packages`。
 
 ```bash
 python3 package.py init --target <dir> --break-system-packages
-python3 -m pip uninstall harness-document-contracts harness-closed-loop   # 卸载
+python3 -m pip uninstall harness-document-contracts harness-closed-loop harness-closed-loop-runtime   # 卸载
 ```
 
 旧版本安装曾在工作区根目录留下 `document_contracts/` 文件夹；升级后可安全删除，不影响 pip 安装的版本。
@@ -165,13 +166,13 @@ check_bindings:
 ```
 
 ```bash
-python3 -m closed_loop evaluate-rules --include-builtin \
+python3 -m closed_loop_runtime evaluate-rules --include-builtin \
   --artifact-type service-design \
   --document design.md \
   --check-bindings check-bindings.yaml --json
 ```
 
-本地运行器执行 `command`/`script` 适配器；`skill`/`model`/`human` 由对应引擎适配器执行。
+运行态 `closed_loop_runtime` 执行 `command`/`script` 检查适配器；`skill`/`model`/`human` 由对应引擎适配器执行。
 适配器失败、超时或输出格式错误时，会为相关规则生成失败 finding，而不是让规则静默通过。检查器返回
 `{"findings": [{"rule_id": ..., "status": "pass|fail", ...}]}`；同一契约一次接收该契约需要的全部规则，但必须逐规则返回结论。
 

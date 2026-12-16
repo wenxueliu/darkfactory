@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from closed_loop.locks import LockError, LockManager
-from closed_loop.registry import RunRegistry
+from closed_loop_runtime.locks import LockError, LockManager
+from closed_loop_runtime.registry import RunRegistry
 
 
 def test_lock_acquire_conflict_renew_and_release(tmp_path: Path) -> None:

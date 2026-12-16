@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0"]
 
 [tool.setuptools]
-packages = ["document_contracts", "closed_loop"]
+packages = ["document_contracts", "closed_loop", "closed_loop_runtime"]
 
 [tool.setuptools.package-data]
 closed_loop = ["builtin/**/*.yaml"]

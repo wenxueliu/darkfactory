@@ -9,21 +9,15 @@ from typing import Any, Iterable, Mapping
 
 import yaml
 
-from .errors import DefinitionError
-from .storage import atomic_write, file_mutex, utc_now
-
-
-INSTANCE_STAGE = {
-    "design": "DESIGN",
-    "dev": "DEV",
-    "verify": "VERIFY",
-    "fix": "FIX",
-    "release": "RELEASE",
-    "change": "CHANGE",
-}
-INSTANCE_ID_PATTERN = re.compile(
-    r"^INST-(DESIGN|DEV|VERIFY|FIX|RELEASE|CHANGE)-[0-9]{8}-[0-9]{3}$"
+from closed_loop.errors import DefinitionError
+from closed_loop.run_contract import (
+    INSTANCE_ID_PATTERN,
+    INSTANCE_STAGE,
+    read_run_records,
+    run_dir_for,
+    validate_run_record,
 )
+from closed_loop.storage import atomic_write, file_mutex, utc_now
 
 
 class RunRegistry:
@@ -31,11 +25,7 @@ class RunRegistry:
 
     def __init__(self, root: str | Path, run_dir: str | Path | None = None) -> None:
         self.root = Path(root).resolve()
-        self.run_dir = (
-            Path(run_dir)
-            if run_dir is not None and Path(run_dir).is_absolute()
-            else self.root / (run_dir or "knowledge/pipeline/runs")
-        )
+        self.run_dir = run_dir_for(self.root, run_dir)
 
     def path(self, instance_id: str) -> Path:
         return self.run_dir / f"{instance_id}.yaml"
@@ -54,16 +44,7 @@ class RunRegistry:
         return data
 
     def list(self, **filters: Any) -> list[dict[str, Any]]:
-        records: list[dict[str, Any]] = []
-        if not self.run_dir.is_dir():
-            return records
-        for path in sorted(self.run_dir.glob("*.yaml")):
-            if path.name.endswith(".gate.yaml"):
-                continue
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict) or not data.get("instance_id"):
-                continue
-            records.append(data)
+        records = read_run_records(self.root, self.run_dir)
         return [record for record in records if _matches(record, filters)]
 
     def next_instance_id(self, stage: str, *, date: str | None = None) -> str:
@@ -142,6 +123,11 @@ class RunRegistry:
         return record
 
     def _save(self, record: Mapping[str, Any]) -> None:
+        problems = validate_run_record(record)
+        if problems:
+            raise DefinitionError(
+                "invalid run record: " + "; ".join(problems)
+            )
         self.run_dir.mkdir(parents=True, exist_ok=True)
         atomic_write(
             self.path(str(record["instance_id"])),

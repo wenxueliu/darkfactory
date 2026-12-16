@@ -38,6 +38,20 @@ def _run(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _run_runtime(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "closed_loop_runtime",
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def _json(proc: subprocess.CompletedProcess[str]) -> dict:
     assert proc.stdout.strip(), proc.stderr
     return json.loads(proc.stdout)
@@ -224,7 +238,7 @@ def test_dispatch_serializes_service_and_applies_ready(tmp_path: Path) -> None:
     _write(tmp_path / "knowledge" / "tasks" / "TASK-REQ-1-003.yaml",
            _task("TASK-REQ-1-003", service="web", order=1, acs=["AC-2"]))
 
-    proc = _run(tmp_path, "dispatch", "--requirement", "REQ-1", "--json")
+    proc = _run_runtime(tmp_path, "dispatch", "--project-root", str(tmp_path), "--requirement", "REQ-1", "--json")
     assert proc.returncode == 0, proc.stderr
     payload = _json(proc)
     assert [item["task_id"] for item in payload["ready"]] == [
@@ -232,7 +246,7 @@ def test_dispatch_serializes_service_and_applies_ready(tmp_path: Path) -> None:
     ]
     assert payload["service_queues"]["svc"] == ["TASK-REQ-1-001", "TASK-REQ-1-002"]
 
-    proc = _run(tmp_path, "dispatch", "--requirement", "REQ-1", "--apply", "--json")
+    proc = _run_runtime(tmp_path, "dispatch", "--project-root", str(tmp_path), "--requirement", "REQ-1", "--apply", "--json")
     assert proc.returncode == 0, proc.stderr
     task = yaml.safe_load((tmp_path / "knowledge" / "tasks" / "TASK-REQ-1-001.yaml").read_text())
     assert task["status"] == "ready"
@@ -386,7 +400,7 @@ def test_dispatch_skips_done_tasks_and_is_idempotent(tmp_path: Path) -> None:
            _task("TASK-REQ-1-001", status="done"))
     _write(tmp_path / "knowledge" / "tasks" / "TASK-REQ-1-002.yaml",
            _task("TASK-REQ-1-002", status="proposed", order=2, acs=["AC-2"]))
-    proc = _run(tmp_path, "dispatch", "--requirement", "REQ-1", "--json")
+    proc = _run_runtime(tmp_path, "dispatch", "--project-root", str(tmp_path), "--requirement", "REQ-1", "--json")
     assert proc.returncode == 0, proc.stderr
     assert [item["task_id"] for item in _json(proc)["ready"]] == ["TASK-REQ-1-002"]
 
@@ -494,7 +508,7 @@ def test_dispatch_respects_service_order_over_priority(tmp_path: Path) -> None:
     second["priority"] = "P0"
     _write(tmp_path / "knowledge" / "tasks" / "TASK-REQ-1-001.yaml", first)
     _write(tmp_path / "knowledge" / "tasks" / "TASK-REQ-1-002.yaml", second)
-    proc = _run(tmp_path, "dispatch", "--requirement", "REQ-1", "--json")
+    proc = _run_runtime(tmp_path, "dispatch", "--project-root", str(tmp_path), "--requirement", "REQ-1", "--json")
     assert proc.returncode == 0, proc.stderr
     assert [item["task_id"] for item in _json(proc)["ready"]] == ["TASK-REQ-1-001"]
 
@@ -635,12 +649,13 @@ def test_register_run_and_close_run_update_registry_and_locks(tmp_path: Path) ->
     _write(tmp_path / "knowledge" / "pipeline" / "locks.yaml", {
         "services": {"svc": {"instance_id": "INST-DEV-20261216-001"}},
     })
-    proc = _run(tmp_path, "next-instance-id", "--stage", "dev", "--date", "20261216", "--json")
+    proc = _run_runtime(tmp_path, "next-instance-id", "--project-root", str(tmp_path), "--stage", "dev", "--date", "20261216", "--json")
     assert proc.returncode == 0
     assert _json(proc)["instance_id"] == "INST-DEV-20261216-001"
 
-    proc = _run(
+    proc = _run_runtime(
         tmp_path, "register-run",
+        "--project-root", str(tmp_path),
         "--instance", "INST-DEV-20261216-001", "--engine-run", "engine-123",
         "--template", "sw-develop", "--template-version", "1", "--stage", "dev",
         "--requirement", "REQ-1", "--task", "TASK-REQ-1-001", "--json",
@@ -652,8 +667,9 @@ def test_register_run_and_close_run_update_registry_and_locks(tmp_path: Path) ->
     assert record["engine_run_id"] == "engine-123"
     assert record["status"] == "queued"
 
-    proc = _run(
-        tmp_path, "close-run", "--instance", "INST-DEV-20261216-001",
+    proc = _run_runtime(
+        tmp_path, "close-run", "--project-root", str(tmp_path),
+        "--instance", "INST-DEV-20261216-001",
         "--status", "succeeded", "--gate", "G2", "--gate-status", "PASS", "--json",
     )
     assert proc.returncode == 0, proc.stderr

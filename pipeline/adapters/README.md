@@ -85,19 +85,20 @@ DSH 宿主的 `sop_template` 和 `sop_run` 是宿主内 agent 的工具，不是
 使用桥接调度 DSH 流程：
 
 ```bash
-python3 -m closed_loop schedule tasks --requirement REQ-... \
+python3 -m closed_loop_runtime schedule tasks --requirement REQ-... \
   --engine dsh --engine-command '<host-bridge-command>' --json
 
-python3 -m closed_loop schedule change --change CHG-... \
+python3 -m closed_loop_runtime schedule change --change CHG-... \
   --engine dsh --engine-command '<host-bridge-command>' --json
 ```
 
 `--engine-command` 会按 shell 词语切分为参数数组，工作目录是项目根，stdin 是
-请求 JSON。没有桥接命令时 DSH 引擎会直接报错，不会改用本地执行。
+请求 JSON。没有桥接命令时 DSH 引擎会直接报错，不会改用本地执行。运行态入口
+是 `closed_loop_runtime`；内核入口 `closed_loop` 不负责调度或启动引擎。
 
 ## 本地适配器
 
-`closed_loop.engines.LocalEngine` 使用同一份流程/契约/绑定，通过 `Runner`
+`closed_loop_runtime.engines.LocalEngine` 使用同一份流程/契约/绑定，通过 `Runner`
 在进程内执行 `command` / `script` 适配器，支持流程 `params` 和节点 `retry`。
 `skill` / `model` / `human` 绑定需要真正的引擎适配器；本地执行遇到这类绑定
 会明确失败，而不是跳过。

@@ -12,9 +12,9 @@ from typing import Any, Mapping, Sequence
 
 import yaml
 
-from .errors import AdapterError, DefinitionError
-from .models import AdapterBinding, CapabilityContract, Workflow, WorkflowNode
-from .workflow import capability_bindings, require_valid_workflow, topological_order
+from closed_loop.errors import AdapterError, DefinitionError
+from closed_loop.models import AdapterBinding, CapabilityContract, Workflow, WorkflowNode
+from closed_loop.workflow import capability_bindings, require_valid_workflow, topological_order
 
 
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")

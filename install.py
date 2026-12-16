@@ -40,10 +40,14 @@ DOCUMENT_CONTRACTS_DIST = "harness_document_contracts"
 DOCUMENT_CONTRACTS_NAME = "harness-document-contracts"
 DOCUMENT_CONTRACTS_VERSION = "1.0.0"
 SOURCE_CLOSED_LOOP = SCRIPT_DIR / "closed_loop"
+SOURCE_CLOSED_LOOP_RUNTIME = SCRIPT_DIR / "closed_loop_runtime"
 SOURCE_PIPELINE_BINDINGS = SOURCE_PIPELINE / "bindings.yaml"
 CLOSED_LOOP_DIST = "harness_closed_loop"
 CLOSED_LOOP_NAME = "harness-closed-loop"
 CLOSED_LOOP_VERSION = "0.1.0"
+CLOSED_LOOP_RUNTIME_DIST = "harness_closed_loop_runtime"
+CLOSED_LOOP_RUNTIME_NAME = "harness-closed-loop-runtime"
+CLOSED_LOOP_RUNTIME_VERSION = "0.1.0"
 DOCUMENT_CONTRACTS_RUNTIME_MODULES = {"yaml": "PyYAML>=6.0"}
 
 MINIMAL_SKILLS = {
@@ -855,7 +859,7 @@ def build_document_contracts_wheel(
 def build_closed_loop_wheel(
     output_dir: Path, source_root: Path = SCRIPT_DIR
 ) -> Path:
-    """Build a pure-Python wheel for the closed-loop framework."""
+    """Build the pure-Python kernel wheel for the closed-loop framework."""
     return _build_pure_python_wheel(
         output_dir,
         source_root,
@@ -863,7 +867,22 @@ def build_closed_loop_wheel(
         CLOSED_LOOP_DIST,
         CLOSED_LOOP_NAME,
         CLOSED_LOOP_VERSION,
-        "Skill-independent closed-loop delivery framework for Harness",
+        "Skill-independent closed-loop kernel for Harness",
+    )
+
+
+def build_closed_loop_runtime_wheel(
+    output_dir: Path, source_root: Path = SCRIPT_DIR
+) -> Path:
+    """Build the pure-Python runtime wheel for scheduling and engines."""
+    return _build_pure_python_wheel(
+        output_dir,
+        source_root,
+        "closed_loop_runtime",
+        CLOSED_LOOP_RUNTIME_DIST,
+        CLOSED_LOOP_RUNTIME_NAME,
+        CLOSED_LOOP_RUNTIME_VERSION,
+        "Runtime scheduler, service locks, and engine adapters for Harness",
     )
 
 
@@ -926,7 +945,7 @@ def install_machine_layer(
     if dry_run:
         info(
             f"[machine layer] pip install {DOCUMENT_CONTRACTS_NAME} "
-            f"{CLOSED_LOOP_NAME} -> {python_executable}"
+            f"{CLOSED_LOOP_NAME} {CLOSED_LOOP_RUNTIME_NAME} -> {python_executable}"
         )
         return {"status": "DRY_RUN", "python": python_executable}
 
@@ -951,6 +970,7 @@ def install_machine_layer(
         wheels = [
             build_document_contracts_wheel(Path(temporary), source_root),
             build_closed_loop_wheel(Path(temporary), source_root),
+            build_closed_loop_runtime_wheel(Path(temporary), source_root),
         ]
         result = _pip_install(
             python_executable,
@@ -967,6 +987,7 @@ def install_machine_layer(
     for module, distribution in (
         ("document_contracts", DOCUMENT_CONTRACTS_NAME),
         ("closed_loop", CLOSED_LOOP_NAME),
+        ("closed_loop_runtime", CLOSED_LOOP_RUNTIME_NAME),
     ):
         if not _module_available(python_executable, module):
             raise InstallError(
@@ -976,14 +997,15 @@ def install_machine_layer(
             )
 
     info(
-        f"[machine layer] {DOCUMENT_CONTRACTS_NAME} and {CLOSED_LOOP_NAME} "
-        f"installed into {python_executable}"
+        f"[machine layer] {DOCUMENT_CONTRACTS_NAME}, {CLOSED_LOOP_NAME}, and "
+        f"{CLOSED_LOOP_RUNTIME_NAME} installed into {python_executable}"
     )
     return {
         "status": "READY",
         "python": python_executable,
         "version": DOCUMENT_CONTRACTS_VERSION,
         "closed_loop_version": CLOSED_LOOP_VERSION,
+        "closed_loop_runtime_version": CLOSED_LOOP_RUNTIME_VERSION,
     }
 
 

@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from .errors import AdapterError
-from .models import AdapterBinding, CapabilityContract, Workflow
+from closed_loop.errors import AdapterError
+from closed_loop.models import AdapterBinding, CapabilityContract, Workflow
 from .runner import Runner
 
 
@@ -268,7 +268,7 @@ class BridgeEngine(Engine):
     def poll(self, instance_id: str, engine_run_id: str) -> EngineResult | None:
         # Polling does not need workflow details; a lightweight request keeps
         # the same bridge envelope without pretending to start a new run.
-        from .models import Workflow, WorkflowNode
+        from closed_loop.models import Workflow, WorkflowNode
 
         placeholder = Workflow(
             id="",
@@ -285,7 +285,7 @@ class BridgeEngine(Engine):
         return self._call(self.build_request("status", request, engine_run_id))
 
     def abort(self, instance_id: str, engine_run_id: str) -> EngineResult | None:
-        from .models import Workflow, WorkflowNode
+        from closed_loop.models import Workflow, WorkflowNode
 
         placeholder = Workflow(
             id="",

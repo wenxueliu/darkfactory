@@ -8,11 +8,11 @@ from textwrap import dedent
 import yaml
 
 from closed_loop.definitions import load_bindings, load_capabilities, load_workflows
-from closed_loop.engines import BridgeEngine, EngineResult, LocalEngine
-from closed_loop.locks import LockManager
-from closed_loop.registry import RunRegistry
+from closed_loop_runtime.engines import BridgeEngine, EngineResult, LocalEngine
+from closed_loop_runtime.locks import LockManager
+from closed_loop_runtime.registry import RunRegistry
 from closed_loop.rerun import derive_rerun_plan, missing_reruns
-from closed_loop.scheduler import Scheduler
+from closed_loop_runtime.scheduler import Scheduler
 
 
 def _write(path: Path, data: object) -> None:

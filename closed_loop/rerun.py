@@ -12,7 +12,7 @@ from typing import Any, Mapping
 
 import yaml
 
-from .registry import RunRegistry
+from .run_contract import read_run_records
 
 
 CLOSED_TASK_STATUSES = {"done", "cancelled", "superseded"}
@@ -257,16 +257,13 @@ def _matches(item: Mapping[str, Any], run: Mapping[str, Any]) -> bool:
 def missing_reruns(
     root: str | Path,
     change: Mapping[str, Any],
-    *,
-    registry: RunRegistry | None = None,
 ) -> list[dict[str, Any]]:
     """Return plan items that lack a succeeded run started after apply."""
-    registry = registry or RunRegistry(root)
     plan = derive_rerun_plan(root, change)
     if not plan:
         return []
     applied_at = str(change.get("applied_at") or "")
-    runs = registry.list()
+    runs = read_run_records(root)
     missing: list[dict[str, Any]] = []
     for item in plan:
         candidates = [

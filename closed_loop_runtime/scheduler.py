@@ -13,7 +13,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import yaml
 
-from .definitions import load_bindings, load_capabilities, load_workflows
+from closed_loop.definitions import load_bindings, load_capabilities, load_workflows
 from .engines import (
     RUN_STATUS_BY_ENGINE_STATUS,
     TERMINAL_ENGINE_STATUSES,
@@ -22,14 +22,14 @@ from .engines import (
     EngineResult,
     LocalEngine,
 )
-from .errors import ClosedLoopError, DefinitionError
+from closed_loop.errors import ClosedLoopError, DefinitionError
 from .locks import LockManager
-from .models import AdapterBinding, CapabilityContract, Workflow
+from closed_loop.models import AdapterBinding, CapabilityContract, Workflow
 from .registry import RunRegistry
-from .rerun import derive_rerun_plan
-from .storage import utc_now
-from .workflow import capability_bindings, require_valid_workflow
-from .workflow import TOKEN_PATTERN
+from closed_loop.rerun import derive_rerun_plan
+from closed_loop.storage import utc_now
+from closed_loop.workflow import capability_bindings, require_valid_workflow
+from closed_loop.workflow import TOKEN_PATTERN
 
 
 TERMINAL_RUN_STATUSES = {"succeeded", "failed", "aborted", "superseded", "paused"}
@@ -379,7 +379,7 @@ class Scheduler:
 
     # ----------------------------------------------------------- task dispatch
     def submit_ready_tasks(self, requirement_id: str) -> list[dict[str, Any]]:
-        from .control import compute_dispatch
+        from .dispatch import compute_dispatch
 
         flow = self.flow_for_stage("dev")
         self._ensure_runnable(flow)
@@ -596,7 +596,7 @@ def _select_flow(flows: Mapping[str, Workflow], wanted: str | None) -> Workflow:
 
 
 def _parser(root: Path) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python3 -m closed_loop schedule")
+    parser = argparse.ArgumentParser(prog="python3 -m closed_loop_runtime schedule")
     parser.add_argument("--project-root", default=".")
     sub = parser.add_subparsers(dest="command", required=True)
     start = sub.add_parser("start", help="submit one flow instance")

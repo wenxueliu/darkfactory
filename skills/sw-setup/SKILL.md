@@ -129,10 +129,12 @@ Command flags (read from `package.py --help` at run time; do not assume):
 URL must be `git@…`, an `ssh://` URL, or end in `.git`; any other `https://`
 value is treated as a local path.
 
-Installation always runs the kernel machine layer:
-`harness-document-contracts` and `harness-closed-loop` and their `PyYAML`
-runtime are pip-installed for the interpreter that runs `python3` (hooks import
-`document_contracts`; skills run `python3 -m closed_loop`). Capability adapters
+Installation always runs the machine layer: the kernel wheels
+`harness-document-contracts` and `harness-closed-loop`, the runtime wheel
+`harness-closed-loop-runtime`, and their `PyYAML` runtime are pip-installed for
+the interpreter that runs `python3` (hooks import `document_contracts`; kernel
+commands use `python3 -m closed_loop`; scheduling and execution use
+`python3 -m closed_loop_runtime`). Capability adapters
 are installed separately: by default the skill adapters referenced by
 `pipeline/bindings.yaml` plus bootstrap skills, or exactly the set selected by
 `--all-skills`, `--minimal`, or `--adapters`. Agent templates and OpenCode skill
@@ -197,7 +199,8 @@ target project root. Verify it before starting development:
 
 ```bash
 python3 -m closed_loop control --help
-python3 -m closed_loop control dispatch --requirement REQ-... --json
+python3 -m closed_loop_runtime --help
+python3 -m closed_loop_runtime dispatch --requirement REQ-... --json
 ```
 
 The files under `pipeline/flows/` are **engine-neutral flow definitions**. The DSH adapter

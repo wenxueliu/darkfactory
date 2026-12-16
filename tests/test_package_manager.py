@@ -62,6 +62,8 @@ def test_build_package_contains_manifest_and_payload(tmp_path: Path) -> None:
     assert "closed_loop/issues.py" in names
     assert "closed_loop/builtin/rules/design.yaml" in names
     assert "closed_loop/builtin/checks.yaml" in names
+    assert "closed_loop_runtime/__init__.py" in names
+    assert "closed_loop_runtime/scheduler.py" in names
     assert "scripts/interactive-init.py" in names
     assert "skills/sw-setup/SKILL.md" in names
     assert "closed_loop/control.py" in names
@@ -115,6 +117,20 @@ def test_closed_loop_wheel_is_pure_python(tmp_path: Path) -> None:
     assert not any("__pycache__" in name for name in names)
 
 
+def test_closed_loop_runtime_wheel_is_pure_python(tmp_path: Path) -> None:
+    wheel = install_module.build_closed_loop_runtime_wheel(tmp_path / "dist", ROOT)
+
+    assert wheel.name == "harness_closed_loop_runtime-0.1.0-py3-none-any.whl"
+    with zipfile.ZipFile(wheel) as archive:
+        names = set(archive.namelist())
+    assert "closed_loop_runtime/__init__.py" in names
+    assert "closed_loop_runtime/cli.py" in names
+    assert "closed_loop_runtime/scheduler.py" in names
+    assert "closed_loop_runtime/engines.py" in names
+    assert "harness_closed_loop_runtime-0.1.0.dist-info/METADATA" in names
+    assert not any("__pycache__" in name for name in names)
+
+
 def test_install_downloaded_package_to_project(tmp_path: Path) -> None:
     artifact = package.build_package(ROOT, tmp_path / "dist", version="1.2.4")
     target = tmp_path / "project"
@@ -144,6 +160,13 @@ def test_install_downloaded_package_to_project(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     result = subprocess.run(
         [str(python), "-m", "closed_loop", "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    result = subprocess.run(
+        [str(python), "-m", "closed_loop_runtime", "--help"],
         cwd=tmp_path,
         capture_output=True,
         text=True,

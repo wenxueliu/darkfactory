@@ -140,7 +140,7 @@ Fallbacks:
 
 7. The controller/T6 applies an approved CHG through
    `python3 -m closed_loop control apply-change`; the scheduler starts the
-   derived reruns with `python3 -m closed_loop schedule change`, and only after
+   derived reruns with `python3 -m closed_loop_runtime schedule change`, and only after
    every required rerun has a succeeded run record it calls
    `python3 -m closed_loop control verify-change`. This Skill does not apply or
    verify the change itself and never marks a CHG verified.

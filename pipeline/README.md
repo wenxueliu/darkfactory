@@ -1,12 +1,12 @@
 # sw-controller 五段式流水线设计
 
-版本：0.1（P0–P5 框架与分发实现完成；DSH 宿主 bridge 按协议接入）
+版本：0.1（P0–P6 框架与分发实现完成；DSH 宿主 bridge 按协议接入）
 目标执行引擎：引擎无关 Flow DSL；本地执行器与 DSH SOP 适配器共享同一份流程/契约/绑定
-控制面：`knowledge/` 下的 YAML 文件，确定性命令在 `closed_loop`
+控制面：`knowledge/` 下的 YAML 文件；校验/门禁在 `closed_loop`，调度与执行在 `closed_loop_runtime`
 执行面：绑定到能力契约的 skill / 脚本 / 模型 / 人工适配器
-状态：流程、门禁、锁、调度、变更重跑已实现；内核 wheel 与可选能力适配器可分开安装
+状态：流程、门禁、锁、调度、变更重跑已实现；内核/运行态已拆分，内核 wheel、runtime wheel 与可选能力适配器分开安装
 
-> 实现入口：[`closed_loop`](../closed_loop)、[`pipeline/flows`](flows/)、
+> 实现入口：[`closed_loop`](../closed_loop)、[`closed_loop_runtime`](../closed_loop_runtime)、[`pipeline/flows`](flows/)、
 > [`pipeline/adapters/dsh.py`](adapters/dsh.py)。P4 的运行语义见
 > [框架设计第 11 节](../docs/closed-loop-framework.md#11-运行模型)。
 
@@ -1017,9 +1017,9 @@ finished_at: ...
 ### 11.6 与现有脚本的关系
 
 - `closed_loop trace` / `closed_loop issue` 继续做各自领域的权威校验；本设计不重写它们。
-- 新增一个薄脚本（建议 `closed_loop control`）负责：ID 生成、注册表、服务队列、
+- 运行态 `closed_loop_runtime` 负责：ID 生成、运行注册表、服务队列、
   变更闭包、G1/G5 汇总。它只做确定性计算，不调用 LLM。
-- `sw-change-propagator` 负责语义层的变更分析；`closed_loop control` 负责把结论
+- `sw-change-propagator` 负责语义层的变更分析；`closed_loop` 负责内核校验，`closed_loop_runtime` 负责把已校验的结论落成运行与调度
   落成 disposition 和 successor。
 
 ### 11.7 部署形态
@@ -1039,8 +1039,8 @@ finished_at: ...
 ```
 
 - `sw-setup` / 工作区初始化负责把 `pipeline/` 骨架复制到项目根；
-- 控制面 CLI 属于内核 `closed_loop`，通过 `python3 -m closed_loop control` 调用，
-  不依赖某个 skill 的私有目录；
+- 内核 CLI 属于 `closed_loop`（`python3 -m closed_loop ...`），运行态 CLI 属于
+  `closed_loop_runtime`（`python3 -m closed_loop_runtime ...`），都不依赖某个 skill 的私有目录；
 - 六条模板通过 `sop_template`发布到 DSH 宿主，模板里的命令按项目根解析；
 - 流程定义只引用 `{{capability:id@version}}` token，不写 skill 名；DSH 适配器编译时由
   `pipeline/capabilities.yaml` + `pipeline/bindings.yaml` 解析为具体实现；
@@ -1084,7 +1084,8 @@ workload:
 - 落 `pipeline/policy.yaml`；
 - 给现有 `requirement.yaml` / `tasks.yaml` / `issue.yaml` 增加向后兼容字段
   （`ownership`、`workload`、`revision`、`instance_ids`、`links`）；
-- 实现 `closed_loop control` 的四条控制面命令：`check-preconditions`、`gate`、
+- 实现 `closed_loop control` 的校验/门禁命令（`check-preconditions`、`gate`）与
+  `closed_loop_runtime` 的调度命令，
   `apply-change`、`dispatch`（已完成；ID 生成/注册表/其余命令待实现）；
 - 不改变 `closed_loop trace` / `closed_loop issue` 的现有行为。
 

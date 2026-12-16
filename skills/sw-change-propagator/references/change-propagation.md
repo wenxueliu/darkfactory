@@ -106,7 +106,7 @@ python3 -m closed_loop change approve \
 python3 -m closed_loop control apply-change \
   --project-root . --change CHG-... --instance INST-CHANGE-...
 # Start the reruns derived from affected entities and dispositions
-python3 -m closed_loop schedule change \
+python3 -m closed_loop_runtime schedule change \
   --project-root . --change CHG-... --engine dsh \
   --engine-command '<host-bridge-command>'
 # Verify only after every required rerun has a succeeded run record
