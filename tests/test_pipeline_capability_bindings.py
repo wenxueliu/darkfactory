@@ -93,3 +93,82 @@ def test_exporter_resolves_capability_tokens(tmp_path: Path) -> None:
     assert "{{capability:" not in serialized
     clarify = next(task for task in data["tasks"] if task["id"] == "clarify")
     assert "sw-requirements-clarifier" in clarify["do"]
+
+
+def test_dsh_engine_compiles_flow_and_delegates_to_bridge(tmp_path: Path) -> None:
+    import importlib.util
+    import json
+
+    from closed_loop.definitions import load_bindings, load_capabilities, load_workflows
+    from closed_loop.engines import EngineRequest
+
+    capture = tmp_path / "capture.json"
+    bridge = tmp_path / "bridge.py"
+    bridge.write_text(
+        "import json, pathlib, sys\n"
+        "payload = json.load(sys.stdin)\n"
+        "pathlib.Path(sys.argv[1]).write_text(json.dumps(payload), encoding='utf-8')\n"
+        "print(json.dumps({'status': 'succeeded', 'engine_run_id': 'engine-1'}))\n",
+        encoding="utf-8",
+    )
+    spec = importlib.util.spec_from_file_location(
+        "test_dsh_adapter", ROOT / "pipeline" / "adapters" / "dsh.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    capabilities = load_capabilities(ROOT / "pipeline" / "capabilities.yaml")
+    bindings = {binding.capability: binding for binding in load_bindings(
+        ROOT / "pipeline" / "bindings.yaml"
+    )}
+    engine = module.DshEngine(
+        ROOT,
+        capabilities=capabilities,
+        bindings=bindings,
+        bridge_command=[sys.executable, str(bridge), str(capture)],
+    )
+    flow = load_workflows(ROOT / "pipeline" / "flows")["sw-develop@1"]
+    result = engine.start(EngineRequest(
+        instance_id="INST-DEV-20261216-001",
+        workflow=flow,
+        params={"instance_id": "INST-DEV-20261216-001", "task_id": "TASK-1"},
+        workspace=str(ROOT),
+    ))
+    assert result.status == "succeeded"
+    payload = json.loads(capture.read_text(encoding="utf-8"))
+    assert payload["engine"] == "dsh-sop"
+    assert payload["action"] == "start"
+    assert payload["template"]["name"] == flow.id
+    rendered = yaml.safe_dump(payload["template"], allow_unicode=True)
+    assert "{{capability:" not in rendered
+    assert "sw-tdd-agent" in rendered
+
+
+def test_local_engine_refuses_agent_flow_before_creating_a_run(tmp_path: Path) -> None:
+    from closed_loop.engines import LocalEngine
+    from closed_loop.scheduler import Scheduler
+    from closed_loop.errors import DefinitionError
+    from closed_loop.definitions import load_workflows
+    import pytest
+
+    capabilities = load_capabilities(ROOT / "pipeline" / "capabilities.yaml")
+    bindings = load_bindings(ROOT / "pipeline" / "bindings.yaml")
+    flows = load_workflows(ROOT / "pipeline" / "flows")
+    engine = LocalEngine(
+        tmp_path,
+        capabilities=capabilities,
+        bindings=bindings,
+    )
+    scheduler = Scheduler(
+        tmp_path,
+        flows=flows,
+        capabilities=capabilities,
+        bindings=bindings,
+        engine=engine,
+    )
+    with pytest.raises(DefinitionError):
+        scheduler.submit(
+            flows["sw-develop@1"],
+            params={"requirement_id": "REQ-1", "task_id": "TASK-1"},
+        )
+    assert not (tmp_path / "knowledge" / "pipeline" / "runs").exists()

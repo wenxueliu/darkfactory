@@ -212,3 +212,43 @@ def test_invalid_adapter_result_is_recorded_as_failure(tmp_path: Path) -> None:
     result = record["nodes"][0]["result"]
     assert result["status"] == "failed"
     assert result["diagnostics"][0]["code"] == "invalid_result_json"
+
+
+def test_runner_retries_failed_node_and_records_attempts(tmp_path: Path) -> None:
+    state = tmp_path / "attempt.txt"
+    produce = _script(
+        tmp_path / "flaky.py",
+        f"""
+        import json, pathlib, sys
+        json.load(sys.stdin)
+        path = pathlib.Path({str(state)!r})
+        attempt = int(path.read_text()) if path.exists() else 0
+        path.write_text(str(attempt + 1))
+        if attempt == 0:
+            print(json.dumps({{"status": "failed", "diagnostics": [{{"code": "flaky"}}]}}))
+        else:
+            print(json.dumps({{"status": "succeeded", "outputs": {{"ok": True}}}}))
+        """,
+    )
+    check = _script(tmp_path / "check.py", CHECK_SCRIPT)
+    capabilities, bindings, _ = _definitions(tmp_path, produce, check)
+    workflow_path = tmp_path / "retry.yaml"
+    _write(workflow_path, {
+        "id": "retry-flow",
+        "version": 1,
+        "nodes": [{
+            "id": "produce",
+            "uses": "design.produce@1",
+            "retry": {"max_attempts": 2, "backoff_ms": 1},
+        }],
+    })
+    workflow = load_workflows(workflow_path)["retry-flow@1"]
+    record = Runner(
+        tmp_path,
+        capabilities=capabilities,
+        bindings=bindings,
+        run_dir=tmp_path / "runs",
+    ).run(workflow, "run-retry")
+
+    assert record["status"] == "succeeded"
+    assert record["nodes"][0]["attempts"] == 2

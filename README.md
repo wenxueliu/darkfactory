@@ -100,8 +100,9 @@ python3 -m closed_loop change approve \
 ```
 
 The controller applies an approved CHG with
-`python3 -m closed_loop control apply-change` and closes it with
-`verify-change` after affected stages pass. See [the change request guide](skills/sw-change-propagator/references/change-propagation.md).
+`python3 -m closed_loop control apply-change`, starts reruns with
+`python3 -m closed_loop schedule change`, and closes it with `verify-change`
+only after every required rerun has a succeeded run record. See [the change request guide](skills/sw-change-propagator/references/change-propagation.md).
 
 #### Claude Code
 

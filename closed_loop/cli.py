@@ -398,6 +398,14 @@ def main(argv: list[str] | None = None) -> int:
         from .changes import main as change_main
 
         return change_main(arguments[1:])
+    if arguments and arguments[0] == "schedule":
+        from .scheduler import main as schedule_main
+
+        return schedule_main(arguments[1:])
+    if arguments and arguments[0] == "lock":
+        from .locks import main as lock_main
+
+        return lock_main(arguments[1:])
 
     parser = _parser()
     args = parser.parse_args(arguments)

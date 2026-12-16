@@ -1556,6 +1556,7 @@ def _apply_change_plan(root: Path, change: dict[str, Any], instance_id: str,
         _write_yaml(_requirement_path(root, requirement_id), requirement)
         _append_change_log(root, requirement_id, change, before, after)
         change["status"] = "applied"
+        change["applied_at"] = _now()
         change["revision_after"] = after
         change["dispositions"] = [
             item for item in _as_list(change.get("dispositions"))
@@ -1605,6 +1606,19 @@ def cmd_verify_change(root: Path, change_id: str, instance_id: str,
             and int(requirement.get("revision") or 1) < int(after):
         raise PipelineError(
             f"requirement revision {requirement.get('revision')} < {after}"
+        )
+    from .rerun import missing_reruns
+
+    missing = missing_reruns(root, change)
+    if missing:
+        stages = ", ".join(
+            f"{item.get('stage')}"
+            + (f":{item.get('task_id')}" if item.get("task_id") else "")
+            + (f":{item.get('issue_id')}" if item.get("issue_id") else "")
+            for item in missing
+        )
+        raise PipelineError(
+            f"change {change_id} requires fresh reruns before verification: {stages}"
         )
     if not dry_run:
         change["status"] = "verified"
@@ -1715,8 +1729,9 @@ def _rebuild_task_index(root: Path) -> None:
     _build_task_index(root)
 
 
-def cmd_dispatch(root: Path, requirement_id: str | None, apply_ready: bool,
-                 as_json: bool) -> int:
+def compute_dispatch(root: Path, requirement_id: str | None = None,
+                     apply_ready: bool = False) -> dict[str, Any]:
+    """Compute the ready set and service queues without printing anything."""
     tasks = _load_tasks(root, requirement_id)
     if requirement_id:
         # Keep the index global but compute a requirement-scoped view.
@@ -1774,6 +1789,12 @@ def cmd_dispatch(root: Path, requirement_id: str | None, apply_ready: bool,
     )
     if apply_ready:
         _rebuild_task_index(root)
+    return payload
+
+
+def cmd_dispatch(root: Path, requirement_id: str | None, apply_ready: bool,
+                 as_json: bool) -> int:
+    payload = compute_dispatch(root, requirement_id, apply_ready)
     _print_payload(payload, as_json)
     return 0
 
@@ -1828,6 +1849,135 @@ def cmd_check_change_apply(root: Path, context_path: Path, as_json: bool) -> int
     return 0 if not failures else 1
 
 
+def cmd_next_instance_id(root: Path, stage: str, date: str | None, as_json: bool) -> int:
+    from .registry import RunRegistry
+
+    instance_id = RunRegistry(root).next_instance_id(stage, date=date)
+    if as_json:
+        _print_payload(_payload(True, command="next-instance-id", instance_id=instance_id), True)
+    else:
+        print(instance_id)
+    return 0
+
+
+def cmd_register_run(root: Path, args: argparse.Namespace) -> int:
+    from types import SimpleNamespace
+
+    from .registry import RunRegistry
+
+    registry = RunRegistry(root)
+    stages = {
+        "design": "design", "dev": "dev", "verify": "verify",
+        "fix": "fix", "release": "release", "change": "change",
+    }
+    if args.stage not in stages:
+        raise PipelineError(f"unknown stage: {args.stage}")
+    requirement_ids = (
+        [item.strip() for item in args.requirements.split(",") if item.strip()]
+        if args.requirements else None
+    )
+    params = {
+        key: value for key, value in {
+            "requirement_id": args.requirement,
+            "requirement_ids": requirement_ids,
+            "task_id": args.task,
+            "issue_id": args.issue,
+            "change_id": args.change,
+            "release_id": args.release,
+        }.items() if value not in (None, [])
+    }
+    existing = registry.get(args.instance)
+    if existing is None:
+        flow = SimpleNamespace(
+            id=args.template, version=int(args.template_version),
+            stage=stages[args.stage],
+        )
+        record = registry.create(
+            args.instance,
+            flow=flow,
+            engine=args.engine,
+            params=params,
+            stage=stages[args.stage],
+            requirement_id=args.requirement,
+            requirement_ids=requirement_ids,
+            task_id=args.task,
+            issue_id=args.issue,
+            change_id=args.change,
+            release_id=args.release,
+        )
+        if args.engine_run:
+            record = registry.update(args.instance, engine_run_id=args.engine_run)
+    else:
+        updates: dict[str, Any] = {}
+        if args.engine_run and not existing.get("engine_run_id"):
+            updates["engine_run_id"] = args.engine_run
+        for key, value in params.items():
+            if value not in (None, []) and not existing.get(key):
+                updates[key] = value
+        if updates:
+            record = registry.update(args.instance, **updates)
+        else:
+            record = existing
+    payload = _payload(True, command="register-run", **{
+        key: value for key, value in record.items()
+        if not str(key).startswith("_") and key in {
+            "instance_id", "engine", "engine_run_id", "template_id",
+            "template_version", "stage", "status", "params",
+        }
+    })
+    _print_payload(payload, args.json)
+    return 0
+
+
+def cmd_close_run(root: Path, args: argparse.Namespace) -> int:
+    from .locks import LockManager
+    from .registry import RunRegistry
+
+    registry = RunRegistry(root)
+    record = registry.get(args.instance)
+    if record is None:
+        raise PipelineError(f"run not found: {args.instance}")
+    gates = [
+        item for item in (record.get("gate_results") or [])
+        if isinstance(item, dict)
+    ]
+    if args.gate:
+        gate_result = {
+            "gate": args.gate,
+            "status": args.gate_status or "PASS",
+            "checked_at": _now(),
+            "instance_id": args.instance,
+            "failures": [],
+        }
+        gates = [
+            item for item in gates
+            if item.get("gate") != args.gate
+        ] + [gate_result]
+    finished_at = _now()
+    record = registry.update(
+        args.instance,
+        status=args.status,
+        finished_at=finished_at,
+        gate_results=gates,
+        duration_seconds=(
+            (datetime.fromisoformat(finished_at.replace("Z", "+00:00"))
+             - datetime.fromisoformat(str(record.get("started_at")).replace("Z", "+00:00"))
+             ).total_seconds()
+            if record.get("started_at") else None
+        ),
+    )
+    released = LockManager(root).release_instance(args.instance)
+    payload = _payload(
+        True,
+        command="close-run",
+        instance_id=args.instance,
+        status=args.status,
+        released_locks=released,
+    )
+    _print_payload(payload, args.json)
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python3 -m closed_loop control")
     parser.add_argument("--project-root", default=".", help="project root (default: .)")
@@ -1868,6 +2018,34 @@ def _parser() -> argparse.ArgumentParser:
     dispatch.add_argument("--requirement", default=None)
     dispatch.add_argument("--apply", action="store_true")
     dispatch.add_argument("--json", action="store_true")
+
+    next_id = sub.add_parser("next-instance-id", help="allocate a logical instance id")
+    next_id.add_argument("--stage", required=True, choices=sorted(STAGES))
+    next_id.add_argument("--date", default=None)
+    next_id.add_argument("--json", action="store_true")
+
+    register = sub.add_parser("register-run", help="record an engine run id")
+    register.add_argument("--instance", required=True)
+    register.add_argument("--engine-run", default=None)
+    register.add_argument("--engine", default="dsh-sop")
+    register.add_argument("--template", required=True)
+    register.add_argument("--template-version", type=int, default=1)
+    register.add_argument("--stage", required=True, choices=sorted(STAGES))
+    register.add_argument("--requirement", default=None)
+    register.add_argument("--requirements", default=None)
+    register.add_argument("--task", default=None)
+    register.add_argument("--issue", default=None)
+    register.add_argument("--change", default=None)
+    register.add_argument("--release", default=None)
+    register.add_argument("--json", action="store_true")
+
+    close = sub.add_parser("close-run", help="finish a run and release its locks")
+    close.add_argument("--instance", required=True)
+    close.add_argument("--status", required=True,
+                       choices=["queued", "running", "paused", "succeeded", "failed", "aborted", "superseded"])
+    close.add_argument("--gate", default=None)
+    close.add_argument("--gate-status", default=None)
+    close.add_argument("--json", action="store_true")
     return parser
 
 
@@ -1889,6 +2067,12 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_verify_change(root, args.change, args.instance, args.dry_run, args.json)
         if args.command == "dispatch":
             return cmd_dispatch(root, args.requirement, args.apply, args.json)
+        if args.command == "next-instance-id":
+            return cmd_next_instance_id(root, args.stage, args.date, args.json)
+        if args.command == "register-run":
+            return cmd_register_run(root, args)
+        if args.command == "close-run":
+            return cmd_close_run(root, args)
         raise PipelineError(f"unknown command: {args.command}")
     except PipelineError as exc:
         print(f"error: {exc}", file=sys.stderr)

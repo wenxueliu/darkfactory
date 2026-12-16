@@ -25,7 +25,7 @@ properties:
     pattern: '^INST-(DESIGN|DEV|VERIFY|FIX|RELEASE|CHANGE)-[0-9]{8}-[0-9]{3}$'
   engine:
     type: string
-    const: dsh-sop
+    description: 运行适配器名称；本地执行器为 local，DSH 为 dsh-sop，桥接适配器为 bridge。
   engine_run_id:
     type: [string, "null"]
     description: sop_run start 返回的 run id；启动阶段可为 null。
@@ -76,6 +76,15 @@ properties:
   params:
     type: object
     description: 启动时的参数快照；后续模板/需求变化不影响它。
+  services:
+    type: array
+    description: 本次运行占用的服务写锁；结束后释放。
+    items:
+      type: string
+  blocked_by:
+    type: object
+    description: 排队原因；通常是尚未释放的服务锁。
+    additionalProperties: true
   git:
     type: object
     properties:

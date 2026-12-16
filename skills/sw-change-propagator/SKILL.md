@@ -139,9 +139,11 @@ Fallbacks:
    Use `--reject --reason "..."` to reject. Do not continue on a rejected CHG.
 
 7. The controller/T6 applies an approved CHG through
-   `python3 -m closed_loop control apply-change`; after the affected stages
-   rerun, it calls `python3 -m closed_loop control verify-change`. This Skill
-   does not apply or verify the change itself and never marks a CHG verified.
+   `python3 -m closed_loop control apply-change`; the scheduler starts the
+   derived reruns with `python3 -m closed_loop schedule change`, and only after
+   every required rerun has a succeeded run record it calls
+   `python3 -m closed_loop control verify-change`. This Skill does not apply or
+   verify the change itself and never marks a CHG verified.
 
 8. If the applied change reveals new affected ACs, cases, issues, or design
    artifacts, update the CHG through another `assess` before approval or open a

@@ -3,11 +3,16 @@
 模板里的 `python3 -m closed_loop control ...` 是**控制面确定性命令**的契约。
 它只做计算、校验和落盘，不调用 LLM；语义判断仍由 `sw-*` skills 完成。
 
-当前状态：4 条核心命令已实现（`check-preconditions`、`gate`、
-`apply-change`、`dispatch`），另带 3 条模板闭环用的辅助命令
-（`check-release-readiness`、`check-change-apply`、`verify-change`）；
-其余为规格。实现见 [`closed_loop/control.py`](../closed_loop/control.py)，测试见
-[`../tests/test_pipeline_commands.py`](../tests/test_pipeline_commands.py)。
+当前状态：核心命令已实现（`check-preconditions`、`gate`、`apply-change`、
+`verify-change`、`dispatch`），另带模板闭环与运行注册命令
+（`check-release-readiness`、`check-change-apply`、`next-instance-id`、
+`register-run`、`close-run`）；调度与锁在独立的
+`python3 -m closed_loop schedule ...` / `lock ...` 入口。实现见
+[`closed_loop/control.py`](../closed_loop/control.py)、
+[`closed_loop/scheduler.py`](../closed_loop/scheduler.py)、
+[`closed_loop/locks.py`](../closed_loop/locks.py)，测试见
+[`../tests/test_pipeline_commands.py`](../tests/test_pipeline_commands.py)、
+[`../tests/test_closed_loop_scheduler.py`](../tests/test_closed_loop_scheduler.py)。
 
 ## 全局约定
 
@@ -80,6 +85,41 @@ python3 -m closed_loop control close-run --instance INST-DEV-20261213-001 \
 ```
 
 写：运行记录 `status`、`finished_at`、`gate_results`；释放服务锁。
+
+### 调度与锁（独立入口）
+
+```bash
+# 提交一个流程实例；engine=local 在进程内执行 command/script，
+# engine=dsh 需要 --engine-command 提供 DSH 宿主桥接
+python3 -m closed_loop schedule start --flow-id sw-develop \
+  --params '{"requirement_id":"REQ-...","task_id":"TASK-..."}' \
+  --services order-service --engine dsh \
+  --engine-command '<host-bridge-command>' --json
+
+# 为每个就绪服务的队首任务提交 dev 实例（会自动把 proposed 置 ready）
+python3 -m closed_loop schedule tasks --requirement REQ-... --engine dsh \
+  --engine-command '<host-bridge-command>' --json
+
+# 为已应用变更推导复跑集并提交实例；重复执行跳过已存在的运行
+python3 -m closed_loop schedule change --change CHG-... --engine dsh \
+  --engine-command '<host-bridge-command>' --json
+
+# 推进 queued/running 实例：回收过期锁、轮询异步引擎、开始等锁的运行
+python3 -m closed_loop schedule tick --json
+python3 -m closed_loop schedule status --json
+
+# 查看 / 释放服务锁
+python3 -m closed_loop lock status --json
+python3 -m closed_loop lock release --service order-service --instance INST-DEV-... --json
+```
+
+调度规则：同一服务同一时刻只允许一个实例持有锁；锁按
+`policy.yaml` 的 `scheduling.lock_ttl_minutes` 到期，运行结束（成功/失败/暂停）
+自动释放。正常返回文本不是成功，引擎必须返回结构化状态。
+
+`verify-change` 会从变更的受影响实体与 dispositions 推导复跑集，并要求每个
+复跑项都有在 `applied_at` 之后成功的运行记录（design/dev/verify/fix）。
+缺少证据时退出 `1`，必须先 `schedule change` 并由引擎执行完成。
 
 ### `check-granularity`
 

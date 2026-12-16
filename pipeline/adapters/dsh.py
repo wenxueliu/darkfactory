@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any, Mapping
@@ -29,6 +30,7 @@ from closed_loop.definitions import (
     load_capabilities,
     load_workflows,
 )
+from closed_loop.engines import BridgeEngine, EngineRequest
 from closed_loop.models import AdapterBinding, Workflow
 from closed_loop.workflow import validate_workflow
 
@@ -126,6 +128,54 @@ def compile_flow(
         "description": flow.description or flow.title,
         "tasks": tasks,
     }
+
+
+class DshEngine(BridgeEngine):
+    """DSH runtime adapter over a host bridge command.
+
+    The neutral flow is compiled into the SOP template payload, then the bridge
+    command owns DSH-specific interactions: ``sop_template preview/create`` and
+    ``sop_run start/get``. A bridge response with ``status: running`` must
+    include an ``engine_run_id`` that the scheduler can poll with ``status``.
+    """
+
+    name = "dsh-sop"
+
+    def __init__(
+        self,
+        root: str | Path,
+        *,
+        capabilities: Mapping[str, Any],
+        bindings: Mapping[str, AdapterBinding],
+        bridge_command: Any,
+        timeout_seconds: float | None = None,
+    ) -> None:
+        root_path = Path(root).resolve()
+        command = (
+            tuple(shlex.split(bridge_command))
+            if isinstance(bridge_command, str)
+            else tuple(bridge_command)
+        )
+        super().__init__(
+            command,
+            workspace=root_path,
+            timeout_seconds=timeout_seconds,
+        )
+        self.root = root_path
+        self.capabilities = dict(capabilities)
+        self.bindings = dict(bindings)
+
+    def build_request(self, action: str, request: EngineRequest,
+                      engine_run_id: str | None = None) -> dict[str, Any]:
+        payload = super().build_request(action, request, engine_run_id)
+        payload["engine"] = "dsh-sop"
+        if action == "start":
+            payload["template"] = compile_flow(
+                request.workflow,
+                self.capabilities,
+                self.bindings,
+            )
+        return payload
 
 
 def compile_flows(root: Path) -> dict[str, dict[str, Any]]:

@@ -192,6 +192,23 @@ def _change(status: str = "approved") -> dict:
     }
 
 
+def _run_record(project: Path, instance_id: str, stage: str, **ids: object) -> None:
+    payload = {
+        "schema_version": 1,
+        "instance_id": instance_id,
+        "engine": "dsh-sop",
+        "template_id": f"tpl-{stage}",
+        "template_version": 1,
+        "stage": stage,
+        "status": "succeeded",
+        "params": {},
+        "started_at": _now(),
+        "finished_at": _now(),
+    }
+    payload.update(ids)
+    _write(project / "knowledge" / "pipeline" / "runs" / f"{instance_id}.yaml", payload)
+
+
 def _context(project: Path, **values: object) -> Path:
     path = project / "knowledge" / "pipeline" / "active" / "context.json"
     path.write_text(json.dumps({"requirement_id": "REQ-1", **values}), encoding="utf-8")
@@ -491,6 +508,13 @@ def test_verify_change_closes_loop_and_change_gate_passes(tmp_path: Path) -> Non
                 "--instance", "INST-CHANGE-20261213-001", "--json").returncode == 0
     context = _context(tmp_path, stage="change", instance_id="INST-CHANGE-20261213-001",
                        change_id="CHG-20261213-001")
+    _run_record(tmp_path, "INST-DESIGN-20261213-001", "design",
+                requirement_id="REQ-1", change_id="CHG-20261213-001")
+    _run_record(tmp_path, "INST-DEV-20261213-001", "dev",
+                requirement_id="REQ-1", task_id="TASK-REQ-1-002",
+                change_id="CHG-20261213-001")
+    _run_record(tmp_path, "INST-VERIFY-20261213-001", "verify",
+                requirement_id="REQ-1", change_id="CHG-20261213-001")
     assert _run(tmp_path, "verify-change", "--change", "CHG-20261213-001",
                 "--instance", "INST-CHANGE-20261213-001", "--json").returncode == 0
     requirement = yaml.safe_load(
@@ -583,6 +607,10 @@ def test_g5_passes_after_change_successor_done(tmp_path: Path) -> None:
     requirement = yaml.safe_load(requirement_path.read_text())
     requirement["status"] = "release_ready"
     _write(requirement_path, requirement)
+    _run_record(tmp_path, "INST-DESIGN-20261213-001", "design",
+                requirement_id="REQ-1", change_id="CHG-20261213-001")
+    _run_record(tmp_path, "INST-VERIFY-20261213-001", "verify",
+                requirement_id="REQ-1", change_id="CHG-20261213-001")
     assert _run(tmp_path, "verify-change", "--change", "CHG-20261213-001",
                 "--instance", "INST-CHANGE-20261213-001", "--json").returncode == 0
     _write(tmp_path / "knowledge" / "releases" / "REL-20261213-001.yaml", {
@@ -600,3 +628,40 @@ def test_g5_passes_after_change_successor_done(tmp_path: Path) -> None:
                        release_id="REL-20261213-001", requirement_ids=["REQ-1"])
     proc = _run(tmp_path, "gate", "--gate", "G5", "--context", str(context), "--json")
     assert proc.returncode == 0, proc.stdout
+
+
+def test_register_run_and_close_run_update_registry_and_locks(tmp_path: Path) -> None:
+    _base_project(tmp_path)
+    _write(tmp_path / "knowledge" / "pipeline" / "locks.yaml", {
+        "services": {"svc": {"instance_id": "INST-DEV-20261216-001"}},
+    })
+    proc = _run(tmp_path, "next-instance-id", "--stage", "dev", "--date", "20261216", "--json")
+    assert proc.returncode == 0
+    assert _json(proc)["instance_id"] == "INST-DEV-20261216-001"
+
+    proc = _run(
+        tmp_path, "register-run",
+        "--instance", "INST-DEV-20261216-001", "--engine-run", "engine-123",
+        "--template", "sw-develop", "--template-version", "1", "--stage", "dev",
+        "--requirement", "REQ-1", "--task", "TASK-REQ-1-001", "--json",
+    )
+    assert proc.returncode == 0, proc.stderr
+    record = yaml.safe_load(
+        (tmp_path / "knowledge" / "pipeline" / "runs" / "INST-DEV-20261216-001.yaml").read_text()
+    )
+    assert record["engine_run_id"] == "engine-123"
+    assert record["status"] == "queued"
+
+    proc = _run(
+        tmp_path, "close-run", "--instance", "INST-DEV-20261216-001",
+        "--status", "succeeded", "--gate", "G2", "--gate-status", "PASS", "--json",
+    )
+    assert proc.returncode == 0, proc.stderr
+    record = yaml.safe_load(
+        (tmp_path / "knowledge" / "pipeline" / "runs" / "INST-DEV-20261216-001.yaml").read_text()
+    )
+    assert record["status"] == "succeeded"
+    assert record["gate_results"][0]["gate"] == "G2"
+    assert "svc" not in yaml.safe_load(
+        (tmp_path / "knowledge" / "pipeline" / "locks.yaml").read_text()
+    )["services"]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -180,7 +181,13 @@ class Runner:
                 "failed", "invalid_result_shape", str(exc)
             )
 
-    def run(self, workflow: Workflow, run_id: str) -> dict[str, Any]:
+    def run(
+        self,
+        workflow: Workflow,
+        run_id: str,
+        *,
+        params: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not RUN_ID_PATTERN.match(run_id):
             raise DefinitionError(
                 "run_id must start with a letter or digit and contain only "
@@ -203,6 +210,7 @@ class Runner:
             "status": "running",
             "started_at": _utc_now(),
             "workspace": str(self.workspace),
+            "params": dict(params or {}),
             "bindings": {
                 node.uses: _adapter_snapshot(
                     self._binding_for(node.uses).adapter.type,
@@ -235,31 +243,56 @@ class Runner:
             persist()
 
             adapter = binding.adapter
-            if adapter.type not in {"command", "script"}:
-                result = _result_with_error(
-                    "failed",
-                    "adapter_unavailable",
-                    f"Local runner cannot execute adapter type {adapter.type!r}",
-                )
-            else:
-                upstream: dict[str, Any] = {}
-                for dependency in node.needs:
-                    upstream[dependency] = node_entries[dependency].get(
-                        "result", {}
-                    ).get("outputs", {})
-                payload = {
-                    "run_id": run_id,
-                    "flow": {
-                        "id": workflow.id,
-                        "version": workflow.version,
-                    },
-                    "node": node.id,
-                    "capability": node.uses,
-                    "inputs": dict(node.inputs),
-                    "upstream": upstream,
-                    "workspace": str(self.workspace),
+            max_attempts = 1
+            if isinstance(node.retry, Mapping):
+                raw_attempts = node.retry.get("max_attempts", 1)
+                if isinstance(raw_attempts, int) and not isinstance(raw_attempts, bool) \
+                        and raw_attempts >= 1:
+                    max_attempts = raw_attempts
+            backoff_ms = 0
+            if isinstance(node.retry, Mapping):
+                raw_backoff = node.retry.get("backoff_ms", 0)
+                if isinstance(raw_backoff, (int, float)) and not isinstance(raw_backoff, bool):
+                    backoff_ms = max(0, int(raw_backoff))
+            attempts = 0
+            while True:
+                attempts += 1
+                if adapter.type not in {"command", "script"}:
+                    result = _result_with_error(
+                        "failed",
+                        "adapter_unavailable",
+                        f"Local runner cannot execute adapter type {adapter.type!r}",
+                    )
+                else:
+                    upstream: dict[str, Any] = {}
+                    for dependency in node.needs:
+                        upstream[dependency] = node_entries[dependency].get(
+                            "result", {}
+                        ).get("outputs", {})
+                    payload = {
+                        "run_id": run_id,
+                        "flow": {
+                            "id": workflow.id,
+                            "version": workflow.version,
+                        },
+                        "node": node.id,
+                        "capability": node.uses,
+                        "inputs": dict(node.inputs),
+                        "params": dict(params or {}),
+                        "upstream": upstream,
+                        "workspace": str(self.workspace),
+                    }
+                    result = self._invoke_command(node, adapter, payload)
+                codes = {
+                    item.get("code") for item in result.get("diagnostics") or []
+                    if isinstance(item, Mapping)
                 }
-                result = self._invoke_command(node, adapter, payload)
+                if result["status"] != "failed" or attempts >= max_attempts \
+                        or "adapter_unavailable" in codes:
+                    break
+                if backoff_ms:
+                    time.sleep(min(backoff_ms * attempts, 30_000) / 1000)
+            entry["attempts"] = attempts
             entry["finished_at"] = _utc_now()
             entry["result"] = result
             entry["status"] = result["status"]

@@ -196,6 +196,31 @@ properties:
           type: string
           format: date-time
       additionalProperties: false
+  applied_at:
+    type: [string, "null"]
+    format: date-time
+    description: 变更应用完成时间；重跑实例必须晚于该时间。
+  rerun_stages:
+    type: array
+    description: 评估阶段声明需要复跑的阶段；控制面会与实体推导结果合并。
+    items:
+      type: string
+      enum: [design, dev, verify, fix]
+  rerun_instances:
+    type: array
+    description: 为本次变更启动的复跑实例。
+    items:
+      type: object
+      required: [stage, instance_id]
+      properties:
+        stage:
+          type: string
+          enum: [design, dev, verify, fix]
+        instance_id:
+          type: string
+        status:
+          type: string
+      additionalProperties: true
   applied_instances:
     type: array
     items:

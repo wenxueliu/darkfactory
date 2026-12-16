@@ -10,7 +10,7 @@
 | 用例 | [`case.schema.yaml`](case.schema.yaml) | `knowledge/test-cases/{TC}.yaml`、`e2e-cases.yaml` | `closed_loop trace` |
 | Issue | [`issue.schema.yaml`](issue.schema.yaml) | `knowledge/issues/{ISS}/issue.yaml` | `closed_loop issue` |
 | 变更 | [`change.schema.yaml`](change.schema.yaml) | `knowledge/changes/{CHG}.yaml` | 新 |
-| 运行 | [`run.schema.yaml`](run.schema.yaml) | `knowledge/pipeline/runs/{INST}.yaml` | 新 |
+| 运行 | [`run.schema.yaml`](run.schema.yaml) | `knowledge/pipeline/runs/{INST}.yaml` | 新（本地/DSH/桥接引擎共用） |
 | 发布 | [`release.schema.yaml`](release.schema.yaml) | `knowledge/releases/{REL}.yaml` | 新 |
 
 公共定义（actor、ownership、workload、evidence、gate）在
@@ -73,7 +73,7 @@ schema 用 `if/then` 表达状态相关的必填项，避免“字段合法但�
 |---|---|
 | `knowledge/tasks/index.yaml` | `service_queues[service][]`、`ready[]`、`blocked_by{}`、`generated_at` |
 | `knowledge/pipeline/dispatch-manifest.yaml` | `generated_at`、`requirements[]`、`services[{service_id, queue[]}]` |
-| `knowledge/pipeline/locks.yaml` | `services{service_id: {instance_id, task_id, acquired_at, expires_at}}` |
+| `knowledge/pipeline/locks.yaml` | `services{service_id: {instance_id, task_id, stage, acquired_at, heartbeat_at, expires_at}}` |
 | `knowledge/pipeline/worktree-registry.yaml` | `worktrees{name: {task_id, branch, status, assigned_instance, head_sha}}` |
 | `knowledge/pipeline/active/{stage}.json` | `instance_id`、`requirement_id`、阶段专属 ID（`task_id`/`issue_id`/`change_id`/`release_id`）、`started_at` |
 | `knowledge/pipeline/runs/{INST}.gate.yaml` | `gate`、`status`、`checked_at`、`failures[]` |
