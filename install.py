@@ -20,6 +20,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,7 @@ DOCUMENT_CONTRACTS_DIST = "harness_document_contracts"
 DOCUMENT_CONTRACTS_NAME = "harness-document-contracts"
 DOCUMENT_CONTRACTS_VERSION = "1.0.0"
 SOURCE_CLOSED_LOOP = SCRIPT_DIR / "closed_loop"
+SOURCE_PIPELINE_BINDINGS = SOURCE_PIPELINE / "bindings.yaml"
 CLOSED_LOOP_DIST = "harness_closed_loop"
 CLOSED_LOOP_NAME = "harness-closed-loop"
 CLOSED_LOOP_VERSION = "0.1.0"
@@ -50,6 +52,22 @@ MINIMAL_SKILLS = {
     "sw-reviewer-logic",
     "sw-worktree-controller",
 }
+
+# Skills that are not capability adapters but are required to bootstrap and
+# maintain a Harness workspace. Everything else is installed only when a
+# capability binding selects it, or when the operator asks explicitly.
+BOOTSTRAP_SKILLS = {
+    "sw-setup",
+    "sw-knowledge-agent",
+    "using-harness",
+}
+
+# Paths from the pre-P5 layout. They live under framework-owned pipeline/ so a
+# reinstall may remove them; root-level user files are never deleted.
+LEGACY_PIPELINE_PATHS = (
+    "pipeline.py",
+    "adapters/export_dsh_templates.py",
+)
 
 PLATFORM_CLAUDE = "claude"
 PLATFORM_CODEX = "codex"
@@ -131,7 +149,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  sw-reviewer-logic      Logic review: correctness + edge cases\n"
             "  sw-worktree-controller Single-task coordinator\n"
             "\n"
-            "FULL: all skill directories under skills/ (excluding reports/)\n"
+            "DEFAULT: adapters referenced by pipeline/bindings.yaml + bootstrap skills\n"
+            "FULL --all-skills: every skill directory under skills/ (excluding reports/)\n"
             "\n"
             "Agent templates (agents/*.md) are installed for Claude Code only; DSH uses\n"
             "skills directly and has no Markdown agent-file convention."
@@ -167,10 +186,27 @@ def build_parser() -> argparse.ArgumentParser:
         dest="dsh",
         help="Install for DeepSeek Harness (shared .agents/skills root; no hooks or agent templates)",
     )
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
         "--minimal",
         action="store_true",
-        help="Install only 4 essential skills (default: all)",
+        help="Install only 4 essential skills",
+    )
+    selection.add_argument(
+        "--all-skills",
+        action="store_true",
+        dest="all_skills",
+        help="Install every skill directory under skills/",
+    )
+    selection.add_argument(
+        "--adapters",
+        action="append",
+        metavar="NAME[,NAME]",
+        help=(
+            "Install only these skill adapters (repeatable, comma-separated). "
+            "The default is the skill adapters referenced by pipeline/bindings.yaml "
+            "plus bootstrap skills"
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -223,18 +259,134 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 # ---- skill discovery ----------------------------------------------------
 
+def _parse_binding_skill_adapters(text: str) -> set[str]:
+    """Extract skill adapter names from pipeline/bindings.yaml.
+
+    PyYAML is installed as part of the machine layer, but selection must also
+    work before the machine layer is present (and in dry-run mode). The small
+    fallback parser handles the simple ``bindings:`` list shape used by the
+    control plane.
+    """
+    try:
+        import yaml
+    except ImportError:
+        yaml = None
+    if yaml is not None:
+        try:
+            data = yaml.safe_load(text)
+        except Exception:
+            data = None
+        if isinstance(data, dict) and isinstance(data.get("bindings"), list):
+            skills: set[str] = set()
+            for record in data["bindings"]:
+                if not isinstance(record, dict):
+                    continue
+                adapter = record.get("adapter") or {}
+                if not isinstance(adapter, dict):
+                    continue
+                if adapter.get("type") == "skill" and isinstance(adapter.get("name"), str):
+                    skills.add(adapter["name"].strip())
+            return {name for name in skills if name}
+
+    skills = set()
+    current: dict[str, str] = {}
+
+    def flush() -> None:
+        if current.get("type") == "skill" and current.get("name"):
+            skills.add(current["name"])
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("- "):
+            flush()
+            current = {}
+            line = line[2:].strip()
+        match = re.match(r"^(type|name):\s*['\"]?([A-Za-z0-9_.-]+)['\"]?$", line)
+        if match:
+            current[match.group(1)] = match.group(2)
+    flush()
+    return skills
+
+
+def _required_skill_adapters() -> set[str]:
+    if not SOURCE_PIPELINE_BINDINGS.is_file():
+        return set()
+    return _parse_binding_skill_adapters(
+        SOURCE_PIPELINE_BINDINGS.read_text(encoding="utf-8")
+    )
+
+
+def _requested_adapters(args: argparse.Namespace) -> list[str] | None:
+    raw = getattr(args, "adapters", None)
+    if not raw:
+        return None
+    values = raw if isinstance(raw, list) else [raw]
+    names: list[str] = []
+    for group in values:
+        for item in str(group).split(","):
+            name = item.strip()
+            if name and name not in names:
+                names.append(name)
+    return names or None
+
+
+def _agent_skill_name(agent_file: Path) -> str | None:
+    """Map an agents/*.md template back to the skill it belongs to."""
+    stem = agent_file.stem
+    if (SOURCE_SKILLS / stem).is_dir():
+        return stem
+    if stem.endswith("-agent") and (SOURCE_SKILLS / stem[:-len("-agent")]).is_dir():
+        return stem[:-len("-agent")]
+    return None
+
+
+def _agent_files(skill_list: list[str] | None = None) -> list[Path]:
+    files = sorted(SOURCE_AGENTS.glob("*.md")) if SOURCE_AGENTS.is_dir() else []
+    if skill_list is None:
+        return files
+    selected = set(skill_list)
+    return [
+        path for path in files
+        if _agent_skill_name(path) in selected
+    ]
+
+
 def get_skill_list(args: argparse.Namespace) -> list[str]:
-    """Return sorted list of skill directory names to install."""
+    """Return the skill adapters selected for this installation."""
     all_skills = sorted(
         d.name
         for d in SOURCE_SKILLS.iterdir()
         if d.is_dir() and d.name != "reports"
     )
-
+    requested = _requested_adapters(args)
+    if requested:
+        missing = sorted(set(requested) - set(all_skills))
+        if missing:
+            error("unknown skill adapter(s): " + ", ".join(missing))
+        return sorted(requested)
+    if getattr(args, "all_skills", False):
+        return all_skills
     if args.minimal:
         return sorted(s for s in all_skills if s in MINIMAL_SKILLS)
 
-    return all_skills
+    required = _required_skill_adapters()
+    if not required:
+        warn(
+            "pipeline/bindings.yaml has no skill adapters; "
+            "install all skills by default"
+        )
+        return all_skills
+    missing = sorted(required - set(all_skills))
+    if missing:
+        error(
+            "required capability adapters are missing from skills/: "
+            + ", ".join(missing)
+        )
+    selected = set(required)
+    selected.update(s for s in BOOTSTRAP_SKILLS if s in all_skills)
+    return sorted(selected)
 
 
 # ---- platform resolution ------------------------------------------------
@@ -298,6 +450,12 @@ def install_pipeline(args: argparse.Namespace, dry_run: bool) -> None:
         dirs_exist_ok=True,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"),
     )
+    for relative in LEGACY_PIPELINE_PATHS:
+        legacy = destination / relative
+        if legacy.is_file():
+            legacy.unlink()
+    for legacy_json in (destination / "dsh-templates").glob("sw-*.json"):
+        legacy_json.unlink()
     success(f"[pipeline] Installed control plane to {destination}")
 
 
@@ -305,13 +463,14 @@ def install_pipeline(args: argparse.Namespace, dry_run: bool) -> None:
 
 def confirm_or_exit(
     args: argparse.Namespace,
-    skill_count: int,
+    skill_list: list[str],
     platform_roots: dict[str, Path],
 ) -> None:
+    skill_count = len(skill_list)
     if args.force or args.dry_run:
         return
 
-    agent_count = len(list(SOURCE_AGENTS.glob("*.md"))) if SOURCE_AGENTS.is_dir() else 0
+    agent_count = len(_agent_files(skill_list))
 
     print()
     for plat, root in platform_roots.items():
@@ -376,12 +535,16 @@ def install_agent_templates(
     args: argparse.Namespace,
     platform_roots: dict[str, Path],
     dry_run: bool,
+    skill_list: list[str] | None = None,
 ) -> None:
     """Copy agents/*.md standalone templates per platform."""
     if not SOURCE_AGENTS.is_dir():
         warn(f"agents/ not found at {SOURCE_AGENTS}; skipping agent templates.")
         return
 
+    agent_files = _agent_files(skill_list)
+    if not agent_files:
+        return
     for plat, _skills_root in platform_roots.items():
         cfg = PLATFORM_CONFIG[plat]
         # Agent templates are a Claude Code convention. Codex has no agent-file
@@ -396,14 +559,14 @@ def install_agent_templates(
             dest_root = args.target / cfg["project_agents"]
 
         if dry_run:
-            for agent_file in sorted(SOURCE_AGENTS.glob("*.md")):
+            for agent_file in agent_files:
                 info(f"[{label}] {agent_file.name} -> {dest_root}/")
             continue
 
         dest_root.mkdir(parents=True, exist_ok=True)
 
         count = 0
-        for agent_file in sorted(SOURCE_AGENTS.glob("*.md")):
+        for agent_file in agent_files:
             info(f"[{label}] {agent_file.name} ...")
             shutil.copy2(agent_file, dest_root)
             count += 1
@@ -998,7 +1161,7 @@ def main(argv: list[str] | None = None) -> None:
     skill_list = get_skill_list(args)
     dry_run = args.dry_run
 
-    confirm_or_exit(args, len(skill_list), platform_roots)
+    confirm_or_exit(args, skill_list, platform_roots)
 
     print()
     print("=== Installing Harness Multi-Agent Skills ===")
@@ -1015,7 +1178,7 @@ def main(argv: list[str] | None = None) -> None:
         error(str(exc))
 
     install_skills(args, skill_list, platform_roots, dry_run)
-    install_agent_templates(args, platform_roots, dry_run)
+    install_agent_templates(args, platform_roots, dry_run, skill_list)
     install_hooks(args, platform_roots, dry_run)
     install_pipeline(args, dry_run)
 

@@ -18,8 +18,9 @@ python /path/to/harness/services/multiagents/package.py install \
   --platform opencode
 ```
 
-The installer preserves an existing `.opencode/opencode.json` and records the
-installed package in `.harness/installation.json`. See [package lifecycle](package-lifecycle.md).
+The installer preserves an existing `.opencode/opencode.json`, copies only the
+selected skill adapters to `skills/`, and records the package and adapter list in
+`.harness/installation.json`. See [package lifecycle](package-lifecycle.md).
 
 Harness auto-installs via OpenCode's plugin system. Add to your `opencode.json` (global or project-level):
 

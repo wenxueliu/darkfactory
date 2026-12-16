@@ -67,13 +67,23 @@ python package.py init \
 - `--scope project --target <dir>`：安装到项目目录。
 - `--scope user`：默认安装到当前用户目录；适合全局技能与 hooks。
 - `--platform claude,codex,opencode,dsh`：只启用指定平台，默认 `all`。
-- `--minimal`：仅安装核心技能（沿用 `install.py` 的最小集合）。
+- 默认适配器集合：`pipeline/bindings.yaml` 中 skill 类型绑定引用的适配器，加上
+  bootstrap 技能（`sw-setup`、`sw-knowledge-agent`、`using-harness`）。
+- `--all-skills`：安装包内全部技能目录。
+- `--minimal`：仅安装四个核心入口技能。
+- `--adapters sw-a,sw-b`：显式指定适配器集合（可重复，逗号分隔）。
 
-安装完成会写入 `<target>/.harness/installation.json`，方便 Agent 查询当前
-版本和平台。同参数重复安装是字节级幂等的：包名、版本、scope、平台集合都未变时
-文件不会被重写，`installed_at` 不会漂移。OpenCode 安装会复制插件和 skills，并保留已有配置文件。DSH 安装把
-技能复制到 `.agents/skills/`（与 Codex 共用，不另建 `.dsh/skills/`）；不安装 hooks
-和 `agents/*.md`，行为规则由 `AGENTS.md` 承载。
+安装器总是安装内核 `harness-closed-loop` 与
+`harness-document-contracts` 两个 wheel；技能适配器按上面的选择单独复制。
+Agent 模板只为选中的技能安装，OpenCode 的 `skills/` 也使用同一选择。
+`<target>/.harness/installation.json` 记录平台和已安装的 `adapters`，方便 Agent
+核对。同参数重复安装是字节级幂等的：包名、版本、scope、平台集合和适配器集合
+都未变时文件不会被重写，`installed_at` 不会漂移。OpenCode 安装会复制插件和
+选中的 skills，并保留已有配置文件；DSH 安装把技能复制到 `.agents/skills/`
+（与 Codex 共用，不另建 `.dsh/skills/`），不安装 hooks 和 `agents/*.md`，行为规则由
+`AGENTS.md` 承载。重装时会清理框架旧版的 `pipeline/pipeline.py`、
+`pipeline/adapters/export_dsh_templates.py` 和 `pipeline/dsh-templates/sw-*.json`，
+不会再安装旧闭包脚本。
 
 ## Agent 对话初始化
 

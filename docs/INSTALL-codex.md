@@ -42,9 +42,12 @@ If you already have the Harness repo cloned:
 python /path/to/harness/services/multiagents/install.py --codex --user
 ```
 
-This copies all skills to `~/.agents/skills/`, installs the Python hooks under
-`~/.codex/hooks/`, and writes `~/.codex/hooks.json`. Add `--minimal` for just
-the 4 core skills, or `--target /path/to/project` for a project-local install.
+This installs the kernel wheels and the adapters selected for the project into
+`~/.agents/skills/`, installs the Python hooks under `~/.codex/hooks/`, and
+writes `~/.codex/hooks.json`. By default those are the adapters referenced by
+`pipeline/bindings.yaml` plus bootstrap skills; use `--all-skills` for the whole
+catalog, `--minimal` for the 4 core skills, or `--adapters` for an explicit set.
+Use `--target /path/to/project` for a project-local install.
 The legacy `agents/*.md` templates are Claude-specific and are not copied into
 Codex's skill directory; Codex multi-agent delegation is driven by the Harness
 skills and Codex's native `multi_agent` tools.

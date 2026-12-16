@@ -10,7 +10,7 @@
 
 黑灯工厂 (Black-light Factory) is a **human-AI collaborative software generation system** — orchestrate multiple specialized AI Agents in a pipeline from requirements to delivery. It implements the **Harness Engineering** philosophy: humans own strategic decisions, AI Agents handle execution and review.
 
-**49 skills** covering the full E2E pipeline (v2), including package lifecycle and requirement-change propagation, following acceptance-driven development with a strict TDD iron law (no failing test, no production code).
+**49 skills** in the source tree covering the full E2E pipeline (v2), including package lifecycle and requirement-change propagation. Installation ships the kernel plus only the capability adapters selected for the project (by default the adapters referenced by `pipeline/bindings.yaml`, plus bootstrap skills), following acceptance-driven development with a strict TDD iron law (no failing test, no production code).
 
 The loop is explicit: every acceptance criterion is covered by a registered case
 (`sw-traceability`), every escaped defect becomes a tracked issue with a guard case that fails
@@ -45,6 +45,19 @@ python package.py build --version 2.0.0 --output dist
 python package.py publish --package dist/harness-multiagents-2.0.0.tar.gz --repository /srv/harness-packages
 python package.py init --target /path/to/project --platform all
 ```
+
+The installer always installs the kernel (`harness-closed-loop` and
+`harness-document-contracts` wheels) and only the needed skill adapters:
+
+- default: skill adapters referenced by `pipeline/bindings.yaml` plus the
+  bootstrap skills (`sw-setup`, `sw-knowledge-agent`, `using-harness`);
+- `--all-skills`: every skill directory in the package;
+- `--minimal`: the four core entrypoint skills;
+- `--adapters sw-tdd-agent,sw-reviewer-logic`: an explicit adapter set.
+
+The chosen adapter list is recorded in `.harness/installation.json`. Agent
+templates are installed only for selected skills, and the OpenCode copy uses
+the same selection.
 
 For the conversational flow, tell the Agent where to install, which package
 repository/version to use, and which platforms/reviewers to enable. It routes
@@ -138,9 +151,12 @@ user_name: Your Name
 
 After initialization, put every source repository to be modified under `services/{repository-name}/`. One repository and multiple repositories use the same flow. Project knowledge and workflow state are written to `knowledge/`; `_context/` is reserved for configuration.
 
-**Step 3: Copy skills**
+**Step 3: Install the kernel and selected adapters**
 
-Copy the `skills/` directory from this repo into your project root. Minimum required skills: `sw-controller`, `sw-tdd-agent`, `sw-reviewer-logic`, `sw-worktree-controller`.
+Use `python install.py --target /path/to/project --claude` (or choose
+`--codex`, `--dsh`, `--adapters`, or `--all-skills`). The installer copies only
+the selected skill adapters and installs the kernel as wheels; manual copying
+of the entire `skills/` tree is no longer required.
 
 **Step 4: Update `.gitignore`**
 
@@ -215,7 +231,9 @@ python install.py --user --dsh
 
 `--dsh` writes `.agents/skills/` but skips Codex hook configuration, so a
 DSH-only project gets no `.codex/` files. Passing `--codex` too installs the
-same skills once and adds the Codex hooks.
+same skills once and adds the Codex hooks. By default the installer copies the
+adapters bound by `pipeline/bindings.yaml` plus bootstrap skills; use
+`--all-skills` for the whole catalog or `--adapters` for an explicit set.
 
 Or copy the skill directories directly:
 

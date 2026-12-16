@@ -41,8 +41,11 @@ python /path/to/harness/services/multiagents/package.py install \
   --platform dsh
 ```
 
-The installer verifies the manifest and checksums, copies every selected skill
-into `.agents/skills/`, and records the package in `.harness/installation.json`.
+The installer verifies the manifest and checksums, installs the kernel wheels,
+copies the selected skill adapters into `.agents/skills/`, and records the
+package and adapter list in `.harness/installation.json`. By default the
+selected set is the adapters bound by `pipeline/bindings.yaml` plus bootstrap
+skills.
 See [package lifecycle](package-lifecycle.md).
 
 ### Source checkout installation
@@ -60,7 +63,9 @@ python install.py --target /path/to/project --claude --codex --dsh
 
 `--dsh` selects the shared `.agents/skills` root and skips Codex hook
 configuration, so a DSH-only project has no `.codex/` directory. Adding
-`--codex` installs the skills once and writes the Codex hooks on top.
+`--codex` installs the skills once and writes the Codex hooks on top. Use
+`--all-skills` for every skill directory or `--adapters` to choose an explicit
+set.
 
 ### Manual installation
 

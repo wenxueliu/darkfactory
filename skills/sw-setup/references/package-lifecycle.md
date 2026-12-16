@@ -49,13 +49,20 @@ unrelated files.
 | `build` | Harness checkout | Writes an archive and checksum to `--output`. |
 | `publish` | Archive | Writes local `packages/`, or commits/pushes a remote Git repository. |
 | `download` | Archive, local index, HTTP index, or Git repository | Copies and validates one archive. |
-| `install` | Any download source | Installs selected platform files and an installation record. |
+| `install` | Any download source | Installs the kernel wheels, the selected capability adapters, platform files, and an installation record. |
 | `init` | Current checkout or package source | Creates the workspace skeleton and the `knowledge/base` vault (installing `graph-wiki-skills` when absent), then optionally installs. |
 
 `install --scope project --target /path/to/project` is the explicit project
 form. `install --scope user` defaults to the user's home directory; an
 explicit `--target` is treated as the requested installation directory, which
 also makes isolated testing possible.
+
+Adapter selection: the default is the skill adapters referenced by
+`pipeline/bindings.yaml` plus bootstrap skills. `--adapters` selects an explicit
+set, `--all-skills` selects every skill directory, and `--minimal` selects the
+four core entrypoint skills. The selected list is recorded in
+`.harness/installation.json`; agent templates and OpenCode skill copies use the
+same selection.
 
 ## Agent mapping
 

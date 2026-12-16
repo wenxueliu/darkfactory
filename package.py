@@ -520,6 +520,19 @@ def _platforms(value: str | Iterable[str]) -> tuple[str, ...]:
     return normalized
 
 
+def _adapter_names(value: str | Iterable[str] | None) -> list[str] | None:
+    if value is None:
+        return None
+    values = [value] if isinstance(value, str) else list(value)
+    names: list[str] = []
+    for group in values:
+        for item in str(group).split(","):
+            name = item.strip()
+            if name and name not in names:
+                names.append(name)
+    return names or None
+
+
 def _copy_tree(source: Path, destination: Path) -> None:
     if source.is_dir():
         shutil.copytree(source, destination, dirs_exist_ok=True)
@@ -528,14 +541,28 @@ def _copy_tree(source: Path, destination: Path) -> None:
         shutil.copy2(source, destination)
 
 
-def _install_opencode(source_root: Path, target: Path, dry_run: bool) -> None:
+def _install_opencode(
+    source_root: Path,
+    target: Path,
+    dry_run: bool,
+    skill_list: Iterable[str],
+) -> None:
     source_opencode = source_root / ".opencode"
     if not source_opencode.is_dir():
         raise PackageError("package does not contain .opencode/")
     if dry_run:
         return
     _copy_tree(source_opencode / "plugins", target / ".opencode" / "plugins")
-    _copy_tree(source_root / "skills", target / "skills")
+    skill_root = target / "skills"
+    skill_root.mkdir(parents=True, exist_ok=True)
+    for skill_name in sorted(skill_list):
+        source = source_root / "skills" / skill_name
+        destination = skill_root / skill_name
+        if not source.is_dir():
+            raise PackageError(f"skill adapter not found: {skill_name}")
+        if destination.exists():
+            shutil.rmtree(destination)
+        shutil.copytree(source, destination)
     source_config = source_opencode / "opencode.json"
     target_config = target / ".opencode" / "opencode.json"
     if source_config.is_file() and not target_config.exists():
@@ -543,7 +570,11 @@ def _install_opencode(source_root: Path, target: Path, dry_run: bool) -> None:
 
 
 def _record_installation(
-    target: Path, manifest: dict[str, Any], platforms: tuple[str, ...], scope: str
+    target: Path,
+    manifest: dict[str, Any],
+    platforms: tuple[str, ...],
+    scope: str,
+    adapters: Iterable[str] | None = None,
 ) -> None:
     """Write the installation record, leaving it untouched when nothing changed.
 
@@ -564,10 +595,21 @@ def _record_installation(
         "scope": scope,
         "platforms": list(platforms),
     }
+    adapter_list = sorted(adapters) if adapters is not None else None
+    if adapter_list is not None:
+        desired["adapters"] = adapter_list
     unchanged = (
         value.get("installed_at")
-        and all(value.get(key) == item for key, item in desired.items() if key != "platforms")
+        and all(
+            value.get(key) == item
+            for key, item in desired.items()
+            if key not in {"platforms", "adapters"}
+        )
         and sorted(value.get("platforms") or []) == sorted(desired["platforms"])
+        and (
+            adapter_list is None
+            or sorted(value.get("adapters") or []) == adapter_list
+        )
     )
     if unchanged:
         return
@@ -587,6 +629,8 @@ def _install_from_root(
     manifest: dict[str, Any] | None = None,
     python_executable: str | None = None,
     break_system_packages: bool = False,
+    adapters: str | Iterable[str] | None = None,
+    all_skills: bool = False,
 ) -> dict[str, Any]:
     del force  # The package installer is already non-interactive at this layer.
     selected = _platforms(platforms)
@@ -609,37 +653,40 @@ def _install_from_root(
         raise PackageError(str(exc)) from exc
 
     native = set(selected) & {"claude", "codex", "dsh"}
+    args = argparse.Namespace(
+        user=scope == "user" and target is None,
+        target=None if scope == "user" and target is None else root,
+        claude="claude" in native,
+        codex="codex" in native,
+        dsh="dsh" in native,
+        minimal=minimal,
+        adapters=_adapter_names(adapters),
+        all_skills=all_skills,
+        dry_run=dry_run,
+        force=True,
+    )
+    roots = installer.get_platform_roots(args)
+    skills = installer.get_skill_list(args)
     if native:
-        args = argparse.Namespace(
-            user=scope == "user" and target is None,
-            target=None if scope == "user" and target is None else root,
-            claude="claude" in native,
-            codex="codex" in native,
-            dsh="dsh" in native,
-            minimal=minimal,
-            dry_run=dry_run,
-            force=True,
-        )
-        roots = installer.get_platform_roots(args)
-        skills = installer.get_skill_list(args)
         installer.install_skills(args, skills, roots, dry_run)
-        installer.install_agent_templates(args, roots, dry_run)
+        installer.install_agent_templates(args, roots, dry_run, skills)
         installer.install_hooks(args, roots, dry_run)
     installer.install_pipeline(args, dry_run)
     if "opencode" in selected:
-        _install_opencode(source_root, root, dry_run)
+        _install_opencode(source_root, root, dry_run, skills)
 
     result_manifest = manifest or {
         "name": PACKAGE_NAME,
         "version": DEFAULT_VERSION,
     }
     if not dry_run:
-        _record_installation(root, result_manifest, selected, scope)
+        _record_installation(root, result_manifest, selected, scope, skills)
     return {
         "status": "READY",
         "target": str(root),
         "scope": scope,
         "platforms": list(selected),
+        "adapters": skills,
         "version": result_manifest["version"],
     }
 
@@ -655,6 +702,8 @@ def install_package(
     version: str | None = None,
     python_executable: str | None = None,
     break_system_packages: bool = False,
+    adapters: str | Iterable[str] | None = None,
+    all_skills: bool = False,
 ) -> dict[str, Any]:
     """Download, verify, extract, and install a Harness package.
 
@@ -684,6 +733,8 @@ def install_package(
             manifest=manifest,
             python_executable=python_executable,
             break_system_packages=break_system_packages,
+            adapters=adapters,
+            all_skills=all_skills,
         )
         result["package"] = manifest["name"]
         result["source"] = str(source)
@@ -706,6 +757,8 @@ def install_package(
                 manifest=manifest,
                 python_executable=python_executable,
                 break_system_packages=break_system_packages,
+                adapters=adapters,
+                all_skills=all_skills,
             )
         result["package"] = manifest["name"]
         result["source"] = str(source)
@@ -1020,7 +1073,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="claude,codex,opencode,dsh (comma-separated), or all",
     )
     install.add_argument("--version")
-    install.add_argument("--minimal", action="store_true")
+    install_selection = install.add_mutually_exclusive_group()
+    install_selection.add_argument("--minimal", action="store_true")
+    install_selection.add_argument("--all-skills", action="store_true", dest="all_skills")
+    install_selection.add_argument(
+        "--adapters",
+        action="append",
+        metavar="NAME[,NAME]",
+        help="install only these skill adapters (repeatable, comma-separated)",
+    )
     install.add_argument("--force", action="store_true")
     install.add_argument("--dry-run", action="store_true")
     install.add_argument(
@@ -1035,7 +1096,15 @@ def _build_parser() -> argparse.ArgumentParser:
     initialize.add_argument("--version", help="package version when --package points to a repository")
     initialize.add_argument("--no-install", action="store_true")
     initialize.add_argument("--platform", default="all")
-    initialize.add_argument("--minimal", action="store_true")
+    init_selection = initialize.add_mutually_exclusive_group()
+    init_selection.add_argument("--minimal", action="store_true")
+    init_selection.add_argument("--all-skills", action="store_true", dest="all_skills")
+    init_selection.add_argument(
+        "--adapters",
+        action="append",
+        metavar="NAME[,NAME]",
+        help="install only these skill adapters (repeatable, comma-separated)",
+    )
     initialize.add_argument("--business-domain", default="general")
     initialize.add_argument("--language", default="Chinese")
     initialize.add_argument("--user-name", default="")
@@ -1083,6 +1152,8 @@ def main(argv: list[str] | None = None) -> int:
                 _platforms(args.platform),
                 scope=args.scope,
                 minimal=args.minimal,
+                adapters=args.adapters,
+                all_skills=args.all_skills,
                 force=args.force,
                 dry_run=args.dry_run,
                 version=args.version,
@@ -1111,6 +1182,8 @@ def main(argv: list[str] | None = None) -> int:
                         args.target,
                         _platforms(args.platform),
                         minimal=args.minimal,
+                        adapters=args.adapters,
+                        all_skills=args.all_skills,
                         force=True,
                         version=args.version,
                         break_system_packages=args.break_system_packages,
@@ -1121,6 +1194,8 @@ def main(argv: list[str] | None = None) -> int:
                         args.target,
                         _platforms(args.platform),
                         minimal=args.minimal,
+                        adapters=args.adapters,
+                        all_skills=args.all_skills,
                         force=True,
                         manifest={"name": PACKAGE_NAME, "version": DEFAULT_VERSION},
                         break_system_packages=args.break_system_packages,

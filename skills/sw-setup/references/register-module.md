@@ -25,6 +25,7 @@ The authoritative install record is `{project-root}/.harness/installation.json`:
   "version": "2.0.0",
   "scope": "project",
   "platforms": ["claude", "dsh"],
+  "adapters": ["sw-controller", "sw-setup", "sw-tdd-agent"],
   "installed_at": "2026-01-01T00:00:00+00:00"
 }
 ```
@@ -35,12 +36,16 @@ Run these checks and report their literal results; do not claim success from
 directory existence alone:
 
 1. Count installed skills per platform root and compare against
-   `ls -d skills/*/ | wc -l` in the source checkout (currently 49).
-2. Confirm the entrypoint skills exist: `sw-controller`, `sw-tdd-agent`,
-   `sw-reviewer-logic`, `sw-worktree-controller`.
+   `installation.json` `adapters` (the source tree has 49 skills, but an install
+   only copies the selected set).
+2. Confirm the selected entrypoint skills exist. With the default selection that
+   includes `sw-controller`, `sw-tdd-agent`, `sw-reviewer-logic`,
+   `sw-worktree-controller`, plus `sw-setup`, `sw-knowledge-agent`, and
+   `using-harness`.
 3. Confirm every installed `SKILL.md` has frontmatter with a kebab-case `name`
    and a non-empty `description`.
-4. Confirm `.harness/installation.json` lists exactly the platforms requested.
+4. Confirm `.harness/installation.json` lists exactly the platforms and adapters
+   requested.
 
 ```bash
 python - <<'PY'

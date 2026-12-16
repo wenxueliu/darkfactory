@@ -106,6 +106,8 @@ def collect_answers(args: argparse.Namespace) -> dict[str, str | bool | None]:
         "min_iteration_before_human": iterations,
         "worktree_base": worktree_base,
         "minimal": minimal,
+        "all_skills": bool(getattr(args, "all_skills", False)),
+        "adapters": getattr(args, "adapters", None),
     }
     print("\n将执行以下初始化：")
     for key, value in answers.items():
@@ -130,6 +132,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-iteration-before-human", type=int)
     parser.add_argument("--worktree-base")
     parser.add_argument("--minimal", action="store_true")
+    parser.add_argument("--all-skills", action="store_true", dest="all_skills")
+    parser.add_argument(
+        "--adapters",
+        action="append",
+        help="只安装指定的 skill 适配器（可重复，逗号分隔）；未指定时安装流程绑定适配器",
+    )
     parser.add_argument("--yes", action="store_true", help="跳过最终确认")
     parser.add_argument(
         "--no-knowledge-base",
@@ -168,6 +176,13 @@ def main(argv: list[str] | None = None) -> int:
                 command.extend(["--version", str(answers["version"])])
         if answers["minimal"]:
             command.append("--minimal")
+        if answers["all_skills"]:
+            command.append("--all-skills")
+        if answers.get("adapters"):
+            values = answers["adapters"]
+            if isinstance(values, str):
+                values = [values]
+            command.extend(["--adapters", ",".join(str(item) for item in values)])
         if args.no_knowledge_base:
             command.append("--no-knowledge-base")
         return package_cli.main(command)

@@ -333,6 +333,10 @@ def test_install_dsh_platform_reuses_the_agents_root(tmp_path: Path) -> None:
     # DSH reads the Codex skill root; there is no separate .dsh/skills install.
     assert (target / ".agents" / "skills" / "sw-setup" / "SKILL.md").is_file()
     assert (target / ".agents" / "skills" / "sw-controller" / "SKILL.md").is_file()
+    assert not (target / ".agents" / "skills" / "sw-brainstorming").exists()
+    assert not (target / ".agents" / "skills" / "sw-traceability" / "scripts" / "trace.py").exists()
+    assert not (target / ".agents" / "skills" / "sw-issue-manager" / "scripts" / "issue.py").exists()
+    assert not (target / "change.py").exists()
     assert not (target / "pipeline" / "pipeline.py").exists()
     assert (target / "pipeline" / "flows" / "06-change.yaml").is_file()
     assert not (target / ".dsh").exists()
@@ -342,6 +346,9 @@ def test_install_dsh_platform_reuses_the_agents_root(tmp_path: Path) -> None:
 
     record = json.loads((target / ".harness" / "installation.json").read_text())
     assert record["platforms"] == ["dsh"]
+    assert "sw-setup" in record["adapters"]
+    assert "sw-tdd-agent" in record["adapters"]
+    assert "sw-brainstorming" not in record["adapters"]
 
 
 def test_init_preserves_an_existing_knowledge_readme(tmp_path: Path) -> None:
@@ -418,3 +425,140 @@ def test_initialize_workspace_is_idempotent_and_writes_agent_config(tmp_path: Pa
     assert 'enabled_reviewers: "logic"' in config
     assert not (target / "_context" / "workspace.yaml").exists()
     assert "sw.workspace.paths" not in config
+
+
+def _installer_args(tmp_path: Path, **values: object) -> object:
+    import argparse
+
+    defaults = {
+        "user": False,
+        "target": tmp_path,
+        "claude": True,
+        "codex": False,
+        "dsh": False,
+        "minimal": False,
+        "all_skills": False,
+        "adapters": None,
+        "dry_run": False,
+        "force": True,
+    }
+    defaults.update(values)
+    return argparse.Namespace(**defaults)
+
+
+def test_default_skill_selection_is_bound_adapters_and_bootstrap() -> None:
+    required = install_module._required_skill_adapters()
+    selected = install_module.get_skill_list(_installer_args(Path(".")))
+    all_skills = {
+        path.name for path in (ROOT / "skills").iterdir()
+        if path.is_dir() and path.name != "reports"
+    }
+
+    assert required
+    assert required <= set(selected)
+    assert install_module.BOOTSTRAP_SKILLS <= set(selected)
+    assert "sw-setup" in selected
+    assert "sw-tdd-agent" in selected
+    assert "sw-brainstorming" not in selected
+    assert len(selected) < len(all_skills)
+
+
+def test_explicit_adapter_selection_and_all_skills_override_defaults(tmp_path: Path) -> None:
+    selected = install_module.get_skill_list(
+        _installer_args(tmp_path, adapters=["sw-tdd-agent,sw-reviewer-logic"])
+    )
+    assert selected == ["sw-reviewer-logic", "sw-tdd-agent"]
+
+    everything = install_module.get_skill_list(
+        _installer_args(tmp_path, all_skills=True)
+    )
+    assert "sw-brainstorming" in everything
+    assert len(everything) == len([
+        path for path in (ROOT / "skills").iterdir()
+        if path.is_dir() and path.name != "reports"
+    ])
+
+    with pytest.raises(SystemExit):
+        install_module.get_skill_list(
+            _installer_args(tmp_path, adapters=["missing-adapter"])
+        )
+
+
+def test_selected_adapters_copy_their_agents_and_not_unselected_skills(tmp_path: Path) -> None:
+    args = _installer_args(tmp_path, adapters=["sw-tdd-agent"])
+    roots = install_module.get_platform_roots(args)
+    skills = install_module.get_skill_list(args)
+
+    install_module.install_skills(args, skills, roots, dry_run=False)
+    install_module.install_agent_templates(args, roots, dry_run=False, skill_list=skills)
+
+    installed = tmp_path / ".claude" / "skills"
+    assert (installed / "sw-tdd-agent" / "SKILL.md").is_file()
+    assert not (installed / "sw-controller").exists()
+    assert (tmp_path / ".claude" / "agents" / "sw-tdd-agent.md").is_file()
+    assert not (tmp_path / ".claude" / "agents" / "sw-controller-agent.md").exists()
+
+
+def test_install_pipeline_removes_legacy_control_plane_scripts(tmp_path: Path) -> None:
+    legacy = tmp_path / "pipeline"
+    (legacy / "adapters").mkdir(parents=True)
+    (legacy / "dsh-templates").mkdir(parents=True)
+    (legacy / "pipeline.py").write_text("legacy", encoding="utf-8")
+    (legacy / "adapters" / "export_dsh_templates.py").write_text("legacy", encoding="utf-8")
+    (legacy / "dsh-templates" / "sw-design.json").write_text("legacy", encoding="utf-8")
+    args = _installer_args(tmp_path)
+
+    install_module.install_pipeline(args, dry_run=False)
+
+    assert not (legacy / "pipeline.py").exists()
+    assert not (legacy / "adapters" / "export_dsh_templates.py").exists()
+    assert not (legacy / "dsh-templates" / "sw-design.json").exists()
+    assert (legacy / "flows" / "01-design.yaml").is_file()
+    assert (legacy / "adapters" / "dsh.py").is_file()
+
+
+def test_installation_record_tracks_adapters(tmp_path: Path) -> None:
+    target = tmp_path / "workspace"
+    manifest = {"name": "harness-multiagents", "version": "9.9.9"}
+    record = target / ".harness" / "installation.json"
+
+    package._record_installation(
+        target, manifest, ("dsh",), "project", ["sw-setup", "sw-tdd-agent"]
+    )
+    first = record.read_bytes()
+    value = json.loads(first)
+    assert value["adapters"] == ["sw-setup", "sw-tdd-agent"]
+
+    time.sleep(0.02)
+    package._record_installation(
+        target, manifest, ("dsh",), "project", ["sw-tdd-agent", "sw-setup"]
+    )
+    assert record.read_bytes() == first
+
+    time.sleep(0.02)
+    package._record_installation(
+        target, manifest, ("dsh",), "project", ["sw-tdd-agent"]
+    )
+    assert json.loads(record.read_text())["adapters"] == ["sw-tdd-agent"]
+
+
+def test_opencode_installs_only_selected_skills(tmp_path: Path) -> None:
+    package._install_opencode(ROOT, tmp_path, False, ["sw-tdd-agent"])
+
+    assert (tmp_path / "skills" / "sw-tdd-agent" / "SKILL.md").is_file()
+    assert not (tmp_path / "skills" / "sw-controller").exists()
+    assert (tmp_path / ".opencode" / "plugins" / "harness.js").is_file()
+
+
+def test_package_install_honors_explicit_adapter_selection_in_dry_run(tmp_path: Path) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    result = package.install_package(
+        ROOT,
+        target,
+        platforms=("dsh",),
+        dry_run=True,
+        python_executable=sys.executable,
+        adapters=("sw-tdd-agent",),
+    )
+    assert result["adapters"] == ["sw-tdd-agent"]

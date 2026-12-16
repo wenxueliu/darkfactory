@@ -58,6 +58,7 @@ The Agent must collect or resolve these values before writing files:
 | `knowledge_base_auto_update` | No | `true`; written to `_context/config.yaml` only on first init. |
 | `knowledge_base` | No | Enabled: `init` installs `graph-wiki-skills` when missing and creates `knowledge/base`. Only `--no-knowledge-base` disables it. |
 | `knowledge_pack` | No | `software-knowledge`; passed to `graph-wiki setup --knowledge-pack`. |
+| `adapters` | No | Default: skill adapters bound by `pipeline/bindings.yaml` plus bootstrap skills. Use `--all-skills` for every skill, `--minimal` for the four core skills, or `--adapters` for an explicit set. |
 | `version` | No | Repository `latest`, or the explicit package version. |
 
 Do not ask for values that can be safely defaulted. Do ask before a write if
@@ -75,8 +76,8 @@ Start with a compact interview, then show a plan for confirmation:
    DeepSeek Harness (DSH), or all four?
 4. What business domain, communication language, reviewer set, and worktree
    directory should the workspace use?
-5. Are the proposed writes acceptable, including project config, hooks, skills,
-   and `knowledge/` skeleton?
+5. Are the proposed writes acceptable, including project config, hooks, the
+   selected capability adapters, and the `knowledge/` skeleton?
 
 After confirmation, run the CLI in non-interactive mode. Never ask the user to
 manually copy skill directories as part of this flow. If `services/` is empty,
@@ -109,6 +110,8 @@ python package.py publish --package dist/harness-multiagents-2.0.0.tar.gz --repo
 python package.py download --source /srv/harness-packages --version 2.0.0 --output /tmp/downloads
 python package.py install --source /srv/harness-packages --target /workspace/app --platform claude,codex
 python package.py install --source . --target /workspace/app --platform dsh   # source checkout
+python package.py install --source . --target /workspace/app --platform dsh \
+  --adapters sw-tdd-agent,sw-reviewer-security                     # explicit adapters
 python package.py init --target /workspace/app --platform all --business-domain general
 ```
 
@@ -119,19 +122,23 @@ Command flags (read from `package.py --help` at run time; do not assume):
 | `build` | `--source`, `--output`, `--version` |
 | `publish` | `--package`, `--repository`, `--branch` |
 | `download` | `--source`, `--output`, `--version` |
-| `install` | `--source`, `--target`, `--scope project\|user`, `--platform`, `--version`, `--minimal`, `--force`, `--dry-run`, `--break-system-packages` |
-| `init` | `--target`, `--package`, `--version`, `--no-install`, `--platform`, `--minimal`, `--business-domain`, `--language`, `--user-name`, `--worktree-base`, `--min-iteration-before-human`, `--enabled-reviewers`, `--merge-strategy`, `--break-system-packages` |
+| `install` | `--source`, `--target`, `--scope project\|user`, `--platform`, `--version`, `--minimal`, `--all-skills`, `--adapters`, `--force`, `--dry-run`, `--break-system-packages` |
+| `init` | `--target`, `--package`, `--version`, `--no-install`, `--platform`, `--minimal`, `--all-skills`, `--adapters`, `--business-domain`, `--language`, `--user-name`, `--worktree-base`, `--min-iteration-before-human`, `--enabled-reviewers`, `--merge-strategy`, `--break-system-packages` |
 
 `--platform` accepts `claude,codex,opencode,dsh` or `all`. A remote repository
 URL must be `git@…`, an `ssh://` URL, or end in `.git`; any other `https://`
 value is treated as a local path.
 
-Installation also runs a machine layer: `harness-document-contracts` and
-`harness-closed-loop` and their `PyYAML` runtime are pip-installed for the
-interpreter that runs `python3` (hooks import `document_contracts`; skills run
-`python3 -m closed_loop`). An externally managed Python (PEP 668) fails with an
-explicit error unless `--break-system-packages` is passed or a virtualenv
-interpreter is used.
+Installation always runs the kernel machine layer:
+`harness-document-contracts` and `harness-closed-loop` and their `PyYAML`
+runtime are pip-installed for the interpreter that runs `python3` (hooks import
+`document_contracts`; skills run `python3 -m closed_loop`). Capability adapters
+are installed separately: by default the skill adapters referenced by
+`pipeline/bindings.yaml` plus bootstrap skills, or exactly the set selected by
+`--all-skills`, `--minimal`, or `--adapters`. Agent templates and OpenCode skill
+copies follow the same adapter selection. An externally managed Python (PEP 668)
+fails with an explicit error unless `--break-system-packages` is passed or a
+virtualenv interpreter is used.
 
 Remote publishing requires Git credentials and explicit user authorization at
 the time the `publish` command is run. A failed clone, push, checksum, or
@@ -171,7 +178,10 @@ unverified archive.
 
 `pipeline/` is installed once at the project root for every platform
 combination. It is product code, not per-platform skill content; a reinstall
-refreshes it and never touches the user's `knowledge/` entities.
+refreshes it and never touches the user's `knowledge/` entities. Reinstalling
+also removes the framework-owned legacy files `pipeline/pipeline.py`,
+`pipeline/adapters/export_dsh_templates.py`, and old
+`pipeline/dsh-templates/sw-*.json`; old closure scripts are not installed.
 
 `init` writes the deterministic skeleton itself — `services/`, the `knowledge/`
 directories, `pipeline/global-state.yaml`,
@@ -227,6 +237,7 @@ Return a machine-readable summary and a short human report containing:
 | `status` | `READY`, `BLOCKED`, or `NEEDS_USER_INPUT`. |
 | `package` / `version` | Resolved package identity and version when installation was requested. |
 | `target` / `scope` / `platforms` | Exact installation destination and selected platforms. |
+| `adapters` | Installed skill adapters, also stored in `.harness/installation.json`. |
 | `created_paths` | New workspace paths; existing paths are not claimed as created. |
 | `verification` | Manifest/checksum, installed entrypoints, config, and Git-ignore checks. |
 | `next_action` | Put source repositories in `services/`, then invoke `sw-controller`. |
