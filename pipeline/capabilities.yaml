@@ -1,0 +1,126 @@
+capabilities:
+- id: requirements.clarify
+  version: 1
+  kind: propose
+  title: 需求澄清与规格收敛
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: requirements.value
+  version: 1
+  kind: propose
+  title: 需求价值与优先级判断
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: design.feature
+  version: 1
+  kind: propose
+  title: 跨服务特性设计
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: design.service
+  version: 1
+  kind: propose
+  title: 单服务详细设计
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: design.e2e
+  version: 1
+  kind: propose
+  title: E2E 测试设计
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: planning.decompose
+  version: 1
+  kind: propose
+  title: 任务拆分与依赖编排
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: context.explore
+  version: 1
+  kind: derive
+  title: 代码库上下文探索
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: code.implement
+  version: 1
+  kind: execute
+  title: 实现与 TDD 验证
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: code.lint
+  version: 1
+  kind: validate
+  title: 代码规范与格式检查
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: review.logic
+  version: 1
+  kind: review
+  title: 逻辑审查
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: review.security
+  version: 1
+  kind: review
+  title: 安全审查
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: review.performance
+  version: 1
+  kind: review
+  title: 性能审查
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: review.context
+  version: 1
+  kind: review
+  title: 上下文一致性审查
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: test.traceability
+  version: 1
+  kind: validate
+  title: 需求-用例追溯与结果记录
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: test.integration
+  version: 1
+  kind: execute
+  title: 接口/集成测试执行
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: test.browser
+  version: 1
+  kind: execute
+  title: 浏览器 E2E 测试执行
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: issue.manage
+  version: 1
+  kind: execute
+  title: 缺陷生命周期与守卫绑定
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: issue.analyze
+  version: 1
+  kind: review
+  title: 系统化复现与根因分析
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: change.assess
+  version: 1
+  kind: propose
+  title: 变更请求与影响闭包评估
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: flow.orchestrate
+  version: 1
+  kind: execute
+  title: 流程路由、门禁与人工升级
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: task.execute
+  version: 1
+  kind: execute
+  title: 单任务协调与执行边界
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: release.manage
+  version: 1
+  kind: execute
+  title: 交付检查与发布管理
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: release.deploy
+  version: 1
+  kind: execute
+  title: 环境部署与健康检查
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: code.finish
+  version: 1
+  kind: execute
+  title: 分支收尾与合并纪律
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。
+- id: consultation.advise
+  version: 1
+  kind: review
+  title: 战略技术咨询
+  description: 由绑定层选择具体 skill/脚本/模型/人工实现。

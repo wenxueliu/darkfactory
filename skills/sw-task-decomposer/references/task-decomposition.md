@@ -377,7 +377,7 @@ waves:
 **同时初始化 worktree-registry.yaml:**
 
 ```yaml
-# knowledge/sw-controller/worktree-registry.yaml
+# knowledge/pipeline/worktree-registry.yaml
 requirement_id: "{REQ-YYYYMMDD-NNN}"
 created_at: "{timestamp}"
 

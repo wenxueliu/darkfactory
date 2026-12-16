@@ -1,0 +1,96 @@
+rule_packs:
+  - id: design.security
+    version: 1
+    title: 服务设计安全基线
+    applies_to: [service-design]
+    rules:
+      - id: SEC-DESIGN-AUTH-01
+        statement: 安全设计必须说明认证方案、失败行为和验证方式。
+        severity: error
+        evidence_slots: [security_design]
+        verify: [check.design.security@1]
+        guidance: 明确认证方式、失败响应、会话/令牌生命周期和验证方法。
+      - id: SEC-DESIGN-AUTHZ-01
+        statement: 安全设计必须说明授权模型和权限边界。
+        severity: error
+        evidence_slots: [security_design]
+        verify: [check.design.security@1]
+        guidance: 明确角色/资源/动作、越权防护、拒绝授权时的行为。
+      - id: SEC-DESIGN-INPUT-01
+        statement: 安全设计必须覆盖外部输入校验和注入防护。
+        severity: error
+        evidence_slots: [security_design]
+        verify: [check.design.security@1]
+        guidance: 说明校验时机、白名单/长度/类型、SQL/命令/模板注入防护。
+      - id: SEC-DESIGN-DATA-01
+        statement: 安全设计必须说明敏感数据保护和凭据管理。
+        severity: error
+        evidence_slots: [security_design]
+        verify: [check.design.security@1]
+        guidance: 覆盖 PII、凭证、支付数据的传输/存储加密、脱敏和密钥管理。
+      - id: SEC-DESIGN-AUDIT-01
+        statement: 安全设计应说明审计日志、告警和敏感操作追踪。
+        severity: warning
+        evidence_slots: [security_design]
+        verify: [check.design.security@1]
+        guidance: 记录谁在何时对什么资源做了什么，禁止记录凭据和完整敏感数据。
+
+  - id: design.functional
+    version: 1
+    title: 服务设计功能基线
+    applies_to: [service-design]
+    rules:
+      - id: FUNC-DESIGN-ARCH-01
+        statement: 架构设计必须描述组件职责、数据流和外部依赖。
+        severity: error
+        evidence_slots: [architecture_design]
+        verify: [check.design.functional@1]
+        guidance: 每个组件有明确输入/输出职责，数据流能追到组件边界。
+      - id: FUNC-DESIGN-API-01
+        statement: API 设计必须给出端点的请求/响应契约和错误语义。
+        severity: error
+        evidence_slots: [api_design]
+        verify: [check.design.functional@1]
+        guidance: 包含请求/响应 schema、错误码、认证/授权要求。
+      - id: FUNC-DESIGN-STATE-01
+        statement: 状态设计必须覆盖合法状态、转换和非法转换防护。
+        severity: error
+        evidence_slots: [state_management]
+        verify: [check.design.functional@1]
+        guidance: 状态机、转换条件、并发/幂等以及非法转换行为。
+      - id: FUNC-DESIGN-ERROR-01
+        statement: 错误处理必须覆盖主要失败路径和用户可见行为。
+        severity: error
+        evidence_slots: [error_handling]
+        verify: [check.design.functional@1]
+        guidance: 异常类别、错误码、重试/降级、日志和告警边界。
+      - id: FUNC-DESIGN-TEST-01
+        statement: UT 与 API 测试设计必须覆盖组件、端点和 AC 追溯。
+        severity: error
+        evidence_slots: [unit_test_design, api_test_design]
+        verify: [check.design.functional@1]
+        guidance: 用例有具体输入/预期，覆盖 happy/error/boundary 和 AC 追溯。
+
+  - id: design.performance
+    version: 1
+    title: 服务设计性能基线
+    applies_to: [service-design]
+    rules:
+      - id: PERF-DESIGN-TARGET-01
+        statement: 性能设计必须给出延迟、吞吐和资源目标及测量方式。
+        severity: error
+        evidence_slots: [performance_design]
+        verify: [check.design.performance@1]
+        guidance: 目标要可测量（如 p95 延迟、QPS、CPU/内存上限）并说明测量方法。
+      - id: PERF-DESIGN-CAPACITY-01
+        statement: 性能设计必须分析瓶颈、容量上限和扩展方式。
+        severity: error
+        evidence_slots: [performance_design]
+        verify: [check.design.performance@1]
+        guidance: 指出热点路径、数据库/外部依赖容量、限流和扩容策略。
+      - id: PERF-DESIGN-DEGRADATION-01
+        statement: 性能设计必须说明缓存、降级、限流或熔断行为。
+        severity: warning
+        evidence_slots: [performance_design]
+        verify: [check.design.performance@1]
+        guidance: 说明降级触发条件、用户可见影响和恢复方式。

@@ -1,0 +1,168 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://blacklight-factory.dev/schemas/release.schema.yaml
+title: Release（版本发布）
+description: >
+  权威文件：knowledge/releases/{REL}.yaml。planned 阶段 version 可为 null；
+  released 阶段必须有版本、批准、产物、回滚方案和时间。
+type: object
+required:
+  - schema_version
+  - id
+  - status
+  - requirement_ids
+  - ownership
+  - workload
+  - gates
+  - created_at
+  - updated_at
+properties:
+  schema_version:
+    type: integer
+    const: 1
+  id:
+    type: string
+    pattern: '^REL-[0-9]{8}-[0-9]{3}$'
+  version:
+    type: [string, "null"]
+    description: 语义化版本或项目约定版本号；planned 阶段可为 null。
+  previous_version:
+    type: [string, "null"]
+  bump:
+    type: string
+    enum: [major, minor, patch, none]
+  status:
+    type: string
+    enum: [planned, blocked, ready, approved, released, rolled_back, cancelled]
+  requirement_ids:
+    type: array
+    minItems: 1
+    items:
+      type: string
+      pattern: '^REQ-[0-9]{8}-[0-9]{3}$'
+  ownership:
+    $ref: "./common.schema.yaml#/$defs/ownership"
+  workload:
+    $ref: "./common.schema.yaml#/$defs/workload"
+  readiness:
+    type: object
+    properties:
+      unfinished_tasks:
+        type: array
+        items:
+          type: string
+      open_issues:
+        type: array
+        items:
+          type: object
+          properties:
+            id:
+              type: string
+            severity:
+              type: string
+            owner:
+              type: string
+          additionalProperties: true
+      failing_cases:
+        type: array
+        items:
+          type: string
+      unverified_changes:
+        type: array
+        items:
+          type: string
+    additionalProperties: true
+  blockers:
+    type: array
+    items:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        entity:
+          type: string
+        evidence:
+          type: string
+        suggested_action:
+          type: string
+      additionalProperties: true
+  gates:
+    type: array
+    items:
+      $ref: "./common.schema.yaml#/$defs/gate_result"
+  artifacts:
+    type: object
+    properties:
+      tag:
+        type: [string, "null"]
+      commit:
+        type: [string, "null"]
+      changelog:
+        type: [string, "null"]
+      release_notes:
+        type: [string, "null"]
+      push_target:
+        type: [string, "null"]
+      repositories:
+        type: array
+        description: 多仓发布时每个服务的 tag/commit/remote。
+        items:
+          type: object
+          required: [service_id]
+          properties:
+            service_id:
+              type: string
+            tag:
+              type: [string, "null"]
+            commit:
+              type: [string, "null"]
+            remote:
+              type: [string, "null"]
+          additionalProperties: true
+    additionalProperties: true
+  approval:
+    type: object
+    properties:
+      by:
+        type: string
+      at:
+        type: string
+        format: date-time
+      reason:
+        type: string
+    additionalProperties: true
+  rollback:
+    type: object
+    properties:
+      plan:
+        type: [string, "null"]
+      executed_at:
+        type: [string, "null"]
+      reason:
+        type: [string, "null"]
+    additionalProperties: true
+  instance_id:
+    type: [string, "null"]
+    pattern: '^INST-RELEASE-[0-9]{8}-[0-9]{3}$'
+  created_at:
+    type: string
+    format: date-time
+  updated_at:
+    type: string
+    format: date-time
+  released_at:
+    type: [string, "null"]
+    format: date-time
+allOf:
+  - if:
+      properties:
+        status:
+          const: released
+    then:
+      required: [version, approval, artifacts, rollback, released_at]
+      properties:
+        rollback:
+          required: [plan]
+additionalProperties: true

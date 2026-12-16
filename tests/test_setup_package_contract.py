@@ -18,11 +18,12 @@ def test_setup_skill_declares_package_contract() -> None:
     content = SKILL.read_text(encoding="utf-8")
     frontmatter = _frontmatter(content)
 
-    assert frontmatter["metadata"]["version"] == "2.0.0"
+    assert frontmatter["metadata"]["version"] == "2.1.0"
     dependencies = frontmatter["metadata"]["external_dependencies"]
     assert {item["name"] for item in dependencies} == {
         "git",
         "package.py",
+        "graph-wiki",
         "sw-knowledge-agent",
     }
     assert "## Input Contract" in content

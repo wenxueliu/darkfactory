@@ -1,0 +1,187 @@
+name: sw-release
+description: T5 发布：就绪→批准→版本→Notes→回滚→G5→推送
+tasks:
+- id: preflight
+  do: "【sw-release/preflight】汇总发布就绪清单\n\n只做汇总，不改业务实体。读取 input.params.release_id /\nrequirement_ids / instance_id / dry_run。\n1. 写 knowledge/pipeline/runs/{instance_id}.yaml：stage=release、\n   status=running、release_id、requirement_ids、params 快照。\n2. 写 knowledge/pipeline/active/release.json：instance_id、release_id、\n   requirement_ids、dry_run；gate 检查从这里读。\n3. 对每个 requirement_id 收集：\n   - 未完成开发任务：status not in [done]；\n   - 未闭合 Issue：status not in [closed, duplicate, wontfix]；\n     P0–P2 阻断，P3 只报告；deferred 且有 approval 的列 waived；\n   - 没有新鲜通过结果的 active 用例（last_run.result != pass、\n     ac_revision(s) 不匹配、证据缺失、超过新鲜窗口）；\n   - 未 verified 的 CHG；\n   - revision 不一致的实体；\n   - 需求状态不是 release_ready。\n4. 写 knowledge/releases/{release_id}.yaml 草稿：status=planned、\n   version=null、ownership、workload、readiness、blockers、gates=[]、\n   instance_id。release_id 由调度器分配并作为参数传入。\n返回 YAML：status、readiness、blockers[]、counts。\n禁止：顺手修任何东西；把 P3 当阻断；忽略 stale 实体。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为\
+    \ `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  output: knowledge/releases/{release_id}.yaml
+  retry:
+    max_attempts: 1
+- id: report
+  do: "【sw-release/report】生成阻塞报告\n\n使用 sw-delivery-manager 生成阻塞报告：\n1. 每条阻塞写：code、实体、证据、责任人、建议动作。\n2. blockers 非空 → release.status=blocked，写\n   knowledge/releases/{release_id}-blockers.md；不要在这里退出，\n   由 preflight-check 阻止继续。\n3. blockers 为空 → release.status=ready。\n返回 YAML：status、blocker_count、blockers[]、report_path。\n禁止：自动修阻塞；把“稍后处理”写成已解决；无证据下结论。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - preflight
+  output: knowledge/releases/{release_id}.yaml
+- id: preflight-check
+  checks:
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control check-release-readiness --context knowledge/pipeline/active/release.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: report
+  - kind: model
+    rubric: '检查四张清单是否完整、每条阻塞是否可执行、是否遗漏 stale 实体或 未验证变更。
+
+      '
+    causes:
+    - id: incomplete-readiness
+      when: 清单缺项或结论与证据不符
+      target: preflight
+  depends_on:
+  - preflight
+  - report
+- id: approve
+  do: '【sw-release/approve】发布批准（人工）
+
+
+    向人展示：需求清单、版本号建议、四张清单、阻塞报告（应为空）、
+
+    回滚方案草案、风险。
+
+    获得批准后写 release.approval={by, at, decision, reason}，status=approved。
+
+    未批准则 status=cancelled 并停止。
+
+    返回 YAML：status、approval、version_proposal。
+
+    禁止：代替人批准；在 dry_run 下跳过确认。
+
+
+    运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。'
+  depends_on:
+  - preflight-check
+  output: knowledge/releases/{release_id}.yaml
+  human: true
+  retry:
+    max_attempts: 1
+- id: bump
+  do: "【sw-release/bump】按需升版本号\n\n根据 params.version_bump 与本次变更类型确定版本号：\n- auto：有 breaking change → major；有 feat → minor；只有 fix/docs → patch。\n- none：不改版本号，只打 tag/记录。\n1. 写项目版本文件（package.json/pyproject.toml/VERSION 等，按仓库约定）。\n   多仓项目按服务分别记录版本，并在 release.yaml 写服务→版本映射。\n2. 不手改 lock 文件以外的无关文件。\n3. 记录 previous_version/new_version/bump 理由。\n4. dry_run 时只计算不写。\n返回 YAML：status、previous、next、bump、changed_files[]。\n禁止：跳过测试直接改版本；与已有 tag 冲突仍继续。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - approve
+  output: knowledge/releases/{release_id}.yaml
+  retry:
+    max_attempts: 1
+- id: notes
+  do: "【sw-release/notes】生成 Release Notes\n\n使用 sw-delivery-manager 生成 Release Notes / changelog：\n1. 按需求聚合：新增能力、修复的 Issue（含守卫位置）、破坏性变更、\n   已知问题（P3/deferred 必须列出）。\n2. 引用需求/任务/用例/Issue ID，不写空洞形容词。\n3. 写 CHANGELOG 或 release notes 文件；与 releases/{REL}.yaml 双向链接。\n返回 YAML：status、notes_path、sections[]。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - bump
+  output: knowledge/releases/{release_id}-notes.md
+- id: rollback-plan
+  do: '【sw-release/rollback-plan】生成回滚方案
+
+
+    生成可执行的回滚方案，写入 release.rollback.plan：
+
+    1. 回滚对象：每个服务的上一个稳定 tag/commit。
+
+    2. 回滚步骤：部署/数据库/配置/缓存/消息，按依赖逆序。
+
+    3. 触发条件、验证命令、责任人、预计耗时。
+
+    4. 不可回滚项必须显式列出并给出补偿动作。
+
+    返回 YAML：status、plan_path、steps[]、irreversible[]。
+
+    禁止：只写“回滚到上一版”这种不可执行的一句话。
+
+
+    运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。'
+  depends_on:
+  - notes
+  output: knowledge/releases/{release_id}.yaml
+- id: commit-release
+  do: "【sw-release/commit-release】提交发布物\n\n把版本文件、CHANGELOG、Release Notes 提交到各自仓库：\n1. 每个受影响的服务仓库一个 release commit（可合并为一个逻辑提交）。\n2. commit message 带 trailer：\n   Req: REQ-...,...\n   Release: REL-...\n   Instance: INST-RELEASE-...\n3. 记录每个仓库的 release_commit，并把**计划 tag** 写入\n   release.artifacts.tag / repositories[].tag；实际创建 tag 在 push。\n4. dry_run 时只打印，不提交。\n返回 YAML：status、repos[]、commits[]。\n禁止：把发布物留在工作区不提交；tag 指向旧 commit。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - rollback-plan
+  output: knowledge/releases/{release_id}.yaml
+  retry:
+    max_attempts: 1
+- id: gate
+  checks:
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control gate --gate G5 --only readiness --context knowledge/pipeline/active/release.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: preflight
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control gate --gate G5 --only approval --context knowledge/pipeline/active/release.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: approve
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control gate --gate G5 --only artifacts --context knowledge/pipeline/active/release.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: commit-release
+  - kind: model
+    rubric: '独立复核 G5：任务全 done；P0–P2 Issue 为 0 或有签字 waiver； active 用例全绿且新鲜；CHG 全 verified；trace/issue 检查 PASS； 批准、版本、回滚方案、发布提交完整。
+
+      '
+    causes:
+    - id: release-blocker
+      when: 仍存在未豁免的阻断项
+      target: preflight
+    - id: artifact-gap
+      when: 版本/Notes/回滚/提交缺失或不一致
+      target: commit-release
+  depends_on:
+  - preflight
+  - approve
+  - bump
+  - notes
+  - rollback-plan
+  - commit-release
+- id: push
+  do: "【sw-release/push】打 tag 并推送（人工确认）\n\n先展示将执行的命令、目标分支、tag、commit、远端、回滚方案。\n获得确认后：\n1. 对每个受影响的服务仓库分别创建 annotated tag（版本号），tag 指向\n   commit-release 的 release_commit。\n2. 分别 push 集成分支与 tag 到各自远端；按项目策略决定是否开 PR。\n3. 记录每个仓库的 push 结果、远端、commit、tag。\ndry_run 时只打印命令，不执行。\n失败时不要 force push；保留现场并以非零退出结束。\n返回 YAML：status、repositories[]、pushed。\n禁止：未经确认推送；force push；推送到错误远端。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - gate
+  output: knowledge/releases/{release_id}.yaml
+  human: true
+  retry:
+    max_attempts: 1
+- id: record
+  do: "【sw-release/record】记录发布与更新追踪\n\n1. 更新 releases/{REL}.yaml：status=released、released_at、artifacts\n   （含 repositories[]）、approval、rollback、gates。\n2. 更新每个需求的 status=released、released_at、release_ids。\n3. 更新 requirements-tracker.yaml 与 traceability 摘要。\n4. 汇总本次估算/实际工时，写 metrics 输入。\n5. 若 params.dry_run=true：只写 status=planned、dry_run=true 和摘要，\n   不写 released，不改需求状态。\n返回 YAML：status、release_id、requirements[]、metrics。\n禁止：改写历史发布记录；覆盖他人 release 文件；dry_run 下推进状态。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - push
+  output: knowledge/releases/{release_id}.yaml
+  retry:
+    max_attempts: 1
+- id: finalize
+  do: '【sw-release/finalize】记录 G5 并返回发布摘要
+
+
+    读取 gate 检查写入的 knowledge/pipeline/runs/{instance_id}.gate.yaml（完整门禁）或 knowledge/pipeline/runs/{instance_id}.G5.*.gate.yaml（按 --only 分开的检查类），
+
+    把 G5 汇总进 runs/{instance_id}.yaml 的 gate_results。
+
+    PASS 时返回 DONE 和发布摘要（版本号、各仓 tag/commit、需求清单）；
+
+    若 record 标记 dry_run，摘要注明“未推送”。
+
+    返回 YAML：status、gate、failures[]、release_summary。
+
+
+    运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。'
+  depends_on:
+  - record
+  output: knowledge/pipeline/runs/{instance_id}.yaml

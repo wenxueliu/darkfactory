@@ -555,7 +555,7 @@ cases:
 - 每个用例必须带 `ac_ids`，且 AC 存在于需求规格；
 - `given/when/then/cleanup` 必须是具体值，禁止占位符；
 - 用例 ID 一旦写入不得变更；历史 ID 放 `legacy_ids`；
-- 写完后运行 `trace.py validate`，并在设计门禁中引用生成的
+- 写完后运行 `closed_loop trace validate`，并在设计门禁中引用生成的
   `traceability.yaml`；
 - `sw-browser-tester` 只从该文件执行，不再从设计文档的 Markdown 表格解析。
 

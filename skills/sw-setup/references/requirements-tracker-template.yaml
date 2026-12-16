@@ -96,7 +96,7 @@ requirements:
   #       status: done
   #       artifacts:
   #         - knowledge/tasks.yaml
-  #         - knowledge/sw-controller/worktree-registry.yaml
+  #         - knowledge/pipeline/worktree-registry.yaml
   #         - knowledge/requirements/REQ-20260411-001/dependencies.json
   #       completed_at: '2026-04-11'
   #     execution:
@@ -127,6 +127,6 @@ requirements:
   #         - knowledge/requirements/REQ-20260411-001/release-notes.md
   #       completed_at: '2026-04-11'
 
-# verification 字段由 trace.py / issue.py 写入，不要手工维护。
+# verification 字段由 closed_loop trace / closed_loop issue 写入，不要手工维护。
 #
 # TODO: 实际需求条目由 sw-requirements-clarifier 在完成需求澄清后添加

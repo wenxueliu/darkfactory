@@ -24,11 +24,11 @@ metadata:
       type: SKILL
       required: false
       purpose: validate that closed issues have guard proofs
-    - name: issue.py
+    - name: closed_loop issue
       version: "1.0.0"
       type: TOOL
       required: false
-      purpose: run G5 defect-closure checks (issue.py check)
+      purpose: run G5 defect-closure checks (closed_loop issue check)
 ---
 
 # 黑灯工厂 交付管理者 (sw-delivery-manager)
@@ -61,7 +61,7 @@ The release gatekeeper. Methodical, checklist-driven, suspicious of shortcuts. E
    - Include: summary, changed components, known issues, rollback plan
 3. **Delivery Acceptance Gate** — Load `references/delivery-acceptance-gate.md`:
    - Run gate checks, including G5 traceability/guard closure
-   - Require fresh `trace.py check` and `issue.py check` output for the requirement
+   - Require fresh `closed_loop trace check` and `closed_loop issue check` output for the requirement
    - Report pass/fail to sw-controller
 4. **On Failure** — If any checklist item or gate fails: report exact failure with context, do NOT proceed
 

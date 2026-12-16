@@ -6,6 +6,10 @@ E2E 测试设计文档 (`paths.artifact_targets.design_document`) 完成后，�
 
 ## 验证清单
 
+`e2e.functional@1` 与 `e2e.performance@1` Rule Pack 分别是功能/性能场景规则的
+权威检查定义；Profile 通过 `closed_loop validate-profile` 校验规则包与证据位。
+以下清单是人工评审提示，不得与 Rule Pack 结论矛盾。
+
 ### V1: 功能 E2E
 
 - [ ] 每个用户旅程 ≥ 1 条 functional happy E2E

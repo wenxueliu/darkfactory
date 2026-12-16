@@ -1,7 +1,7 @@
 {
   "name": "harness-multiagents",
   "version": "1.0.0",
-  "description": "Harness multi-agent orchestration system with 39 skills and Codex lifecycle hooks for TDD, review, and E2E delivery.",
+  "description": "Harness multi-agent orchestration system with 49 skills and Codex lifecycle hooks for TDD, review, and E2E delivery.",
   "author": {
     "name": "Harness Engineering",
     "url": "https://github.com/wenxueliu/harness"

@@ -277,6 +277,17 @@ ref; `--since`/`--until` must resolve; `enforce` needs `adr-drift==0.1.0` plus a
 least one rule (no rules is exit 2, not a pass); `ci` needs a committed
 `index.md`.
 
+## External Dependency Metadata
+
+`metadata.external_dependencies` is empty: `adrkit` ships inside this skill
+(`scripts/src/adrkit/`) and its tests live in `scripts/tests/`. The only
+external capability is `git` for commit/history sources, and it is optional:
+
+```text
+USED — git; evidence: {git command and result}
+SKIPPED — git; reason: {git unavailable or a text/file source was used}; impact: commit/history sources unavailable; fallback: generate from `{kind: text}` or `{kind: file}`
+```
+
 ## Output Contract
 
 | Operation | Writes | stdout | Exit codes |

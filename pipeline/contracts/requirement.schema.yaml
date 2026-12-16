@@ -1,0 +1,201 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://blacklight-factory.dev/schemas/requirement.schema.yaml
+title: Requirement（需求）
+description: >
+  一个可独立验收的业务目标。权威文件：
+  knowledge/requirements/{REQ}/requirement.yaml。draft 阶段允许 AC 和服务范围为空，
+  clarifying 起必须补全。
+type: object
+required:
+  - schema_version
+  - id
+  - title
+  - revision
+  - status
+  - priority
+  - ownership
+  - workload
+  - service_scope
+  - acs
+  - created_at
+  - updated_at
+properties:
+  schema_version:
+    type: integer
+    const: 1
+  id:
+    type: string
+    pattern: '^REQ-[0-9]{8}-[0-9]{3}$'
+  title:
+    type: string
+    minLength: 1
+  summary:
+    type: string
+  revision:
+    type: integer
+    minimum: 1
+    description: 需求/设计每次实质变化 +1；历史 revision 不覆盖。
+  status:
+    type: string
+    enum:
+      - draft
+      - clarifying
+      - designed
+      - decomposing
+      - in_dev
+      - in_test
+      - release_ready
+      - released
+      - blocked
+      - cancelled
+  priority:
+    type: string
+    enum: [P0, P1, P2, P3]
+  ownership:
+    $ref: "./common.schema.yaml#/$defs/ownership"
+  workload:
+    $ref: "./common.schema.yaml#/$defs/workload"
+  service_scope:
+    type: array
+    minItems: 0
+    description: 受影响服务；draft 可为空，clarifying 起至少一个。
+    items:
+      type: string
+      minLength: 1
+  acs:
+    type: array
+    minItems: 0
+    description: draft 可为空；clarifying 起至少一条。
+    items:
+      type: object
+      required: [id, text, priority, layers, status, revision]
+      properties:
+        id:
+          type: string
+          pattern: '^AC-[0-9]+$'
+        text:
+          type: string
+          minLength: 1
+        priority:
+          type: string
+          enum: [P0, P1, P2, P3]
+        layers:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [L1_UT, L2_API, L3_UI]
+        status:
+          type: string
+          enum: [active, changed, retired]
+        revision:
+          type: integer
+          minimum: 1
+        changed_in:
+          type: [string, "null"]
+      additionalProperties: true
+  goals:
+    type: array
+    items:
+      type: string
+  non_goals:
+    type: array
+    items:
+      type: string
+  constraints:
+    type: array
+    items:
+      type: string
+  assumptions:
+    type: array
+    items:
+      type: string
+  open_questions:
+    type: array
+    items:
+      type: object
+      required: [id, text, blocking, status]
+      properties:
+        id:
+          type: string
+          pattern: '^Q-[0-9]+$'
+        text:
+          type: string
+        blocking:
+          type: boolean
+        status:
+          type: string
+          enum: [open, answered, accepted_risk, withdrawn]
+        answer:
+          type: [string, "null"]
+        answered_in:
+          type: [string, "null"]
+      additionalProperties: true
+  design_refs:
+    type: array
+    items:
+      type: string
+  task_ids:
+    type: array
+    items:
+      type: string
+      pattern: '^TASK-REQ-[0-9]{8}-[0-9]{3}-[0-9]{3}$'
+  case_ids:
+    type: array
+    items:
+      type: string
+      pattern: '^TC-REQ-[0-9]{8}-[0-9]{3}-(L1|L2|L3)-[0-9]{3}$'
+  issue_ids:
+    type: array
+    items:
+      type: string
+      pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+  change_ids:
+    type: array
+    items:
+      type: string
+      pattern: '^CHG-[0-9]{8}-[0-9]{3}$'
+  release_ids:
+    type: array
+    items:
+      type: string
+      pattern: '^REL-[0-9]{8}-[0-9]{3}$'
+  change_open:
+    type: boolean
+    default: false
+  links:
+    type: object
+    properties:
+      parent:
+        $ref: "./common.schema.yaml#/$defs/entity_link"
+      supersedes:
+        type: [string, "null"]
+      superseded_by:
+        type: [string, "null"]
+    additionalProperties: false
+  tags:
+    type: array
+    items:
+      type: string
+  created_at:
+    type: string
+    format: date-time
+  updated_at:
+    type: string
+    format: date-time
+  released_at:
+    type: [string, "null"]
+    format: date-time
+allOf:
+  - if:
+      properties:
+        status:
+          not:
+            const: draft
+    then:
+      properties:
+        acs:
+          minItems: 1
+        service_scope:
+          minItems: 1
+additionalProperties: true

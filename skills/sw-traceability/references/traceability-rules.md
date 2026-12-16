@@ -8,7 +8,7 @@ I2  每个 active 用例在允许新鲜度内有一次 PASS 证据
 I3  每个已闭合缺陷至少绑定一个守卫用例，且该用例声明了本缺陷
 ```
 
-门禁只接受 `trace.py` 的计算结果。人工“看过了”不算证据；手写的追溯矩阵不被接受，
+门禁只接受 `closed_loop trace` 的计算结果。人工“看过了”不算证据；手写的追溯矩阵不被接受，
 只能引用生成的 `traceability.yaml`。
 
 ## 2. 覆盖与缺口
@@ -52,15 +52,15 @@ I3  每个已闭合缺陷至少绑定一个守卫用例，且该用例声明了�
 ## 6. 命令与退出码
 
 ```bash
-python trace.py validate [--requirement REQ] [--json]
-python trace.py index
-python trace.py derive [--requirement REQ] [--update-tracker]
-python trace.py check --requirement REQ [--max-age-days 14] [--update-tracker] [--json]
-python trace.py record-run --case TC-... --result pass --evidence PATH
-python trace.py collect --requirement REQ --source junit|newman|browser --path PATH [--strict] [--dry-run]
-python trace.py select --requirement REQ [--changed-file PATH] [--service SVC] [--ac AC] [--layer L1_UT] [--risk-weighted] [--top N]
-python trace.py metrics [--write PATH] [--check] [--min-ac-coverage 1.0]
-python trace.py orphans
+python3 -m closed_loop trace validate [--requirement REQ] [--json]
+python3 -m closed_loop trace index
+python3 -m closed_loop trace derive [--requirement REQ] [--update-tracker]
+python3 -m closed_loop trace check --requirement REQ [--max-age-days 14] [--update-tracker] [--json]
+python3 -m closed_loop trace record-run --case TC-... --result pass --evidence PATH
+python3 -m closed_loop trace collect --requirement REQ --source junit|newman|browser --path PATH [--strict] [--dry-run]
+python3 -m closed_loop trace select --requirement REQ [--changed-file PATH] [--service SVC] [--ac AC] [--layer L1_UT] [--risk-weighted] [--top N]
+python3 -m closed_loop trace metrics [--write PATH] [--check] [--min-ac-coverage 1.0]
+python3 -m closed_loop trace orphans
 ```
 
 | 退出码 | 含义 |
@@ -78,5 +78,5 @@ python trace.py orphans
 - `open_issues` → 未闭合问题；
 - `guard_gaps` → 守卫缺口。
 
-跨需求汇总由 `trace.py metrics` 输出（AC 覆盖、执行通过率、漏测归因、守卫绑定、
+跨需求汇总由 `closed_loop trace metrics` 输出（AC 覆盖、执行通过率、漏测归因、守卫绑定、
 复发、MTTR、服务维度），可用 `--check` 卡阈值；看板外接属于 P3。

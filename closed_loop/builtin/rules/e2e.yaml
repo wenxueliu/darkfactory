@@ -1,0 +1,55 @@
+rule_packs:
+  - id: e2e.functional
+    version: 1
+    title: E2E 功能设计基线
+    applies_to: [e2e]
+    rules:
+      - id: E2E-FUNC-JOURNEY-01
+        statement: 每个用户旅程至少有功能 happy E2E 场景。
+        severity: error
+        evidence_slots: [functional_scenarios]
+        verify: [check.e2e.functional@1]
+      - id: E2E-FUNC-ERROR-01
+        statement: 关键旅程包含 error 和 boundary E2E 场景。
+        severity: error
+        evidence_slots: [functional_scenarios]
+        verify: [check.e2e.functional@1]
+        guidance: 支付、数据修改、权限变更等关键旅程优先覆盖异常和边界。
+      - id: E2E-FUNC-DATA-01
+        statement: 每个 E2E 用例的 GIVEN/WHEN/THEN/CLEANUP 必须是具体值且自包含。
+        severity: error
+        evidence_slots: [functional_scenarios]
+        verify: [check.e2e.functional@1]
+        guidance: CLEANUP 必须恢复测试前状态，用例之间不能有隐式顺序依赖。
+      - id: E2E-FUNC-MATRIX-01
+        statement: 场景矩阵必须覆盖业务领域要求的场景类别和数量。
+        severity: error
+        evidence_slots: [scenario_matrix]
+        verify: [check.e2e.functional@1]
+      - id: E2E-FUNC-OUTPUT-01
+        statement: 结构化输出和产物清单必须完整、可执行。
+        severity: warning
+        evidence_slots: [structured_output, output_artifacts]
+        verify: [check.e2e.functional@1]
+
+  - id: e2e.performance
+    version: 1
+    title: E2E 性能设计基线
+    applies_to: [e2e]
+    rules:
+      - id: E2E-PERF-METRIC-01
+        statement: 性能 E2E 场景必须给出可测量的指标、目标值和测量方式。
+        severity: error
+        evidence_slots: [non_functional_scenarios]
+        verify: [check.e2e.performance@1]
+        guidance: 例如 FCP、FID、p95 延迟、内存增长等，不能只写“性能正常”。
+      - id: E2E-PERF-COVERAGE-01
+        statement: 性能场景数量必须满足业务领域矩阵的最低要求。
+        severity: error
+        evidence_slots: [non_functional_scenarios]
+        verify: [check.e2e.performance@1]
+      - id: E2E-PERF-DEGRADE-01
+        statement: 性能降级场景必须覆盖限流、超时或依赖不可用行为。
+        severity: warning
+        evidence_slots: [non_functional_scenarios]
+        verify: [check.e2e.performance@1]

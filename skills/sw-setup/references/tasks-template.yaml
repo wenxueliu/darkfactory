@@ -1,19 +1,18 @@
-# 任务列表
+# knowledge/tasks.yaml
+# Owned by sw-task-decomposer: written during decomposition, read during execution.
+# Do not hand-edit task ids or dependency edges once execution has started.
+version: "1.0.0"
+tasks: []
 
-## 格式说明
-
-```yaml
-tasks:
-  - id: TASK-001
-    title: 任务标题
-    status: pending|in_progress|done|blocked
-    assignee: agent-name
-    priority: P0|P1|P2|P3
-    depends_on: []
-    description: |
-      任务描述
-```
-
-## 任务列表
-
-# TODO: 添加具体任务
+# Task entry shape (replace the empty list above):
+# tasks:
+#   - id: TASK-001
+#     title: ""
+#     status: pending        # pending | in_progress | done | blocked
+#     assignee: sw-tdd-agent
+#     priority: P1           # P0 | P1 | P2 | P3
+#     wave: 1
+#     depends_on: []
+#     files: []
+#     acceptance_criteria: []
+#     description: ""

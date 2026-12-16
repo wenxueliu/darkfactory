@@ -30,6 +30,7 @@ grep/LSP search.
 | **Claude Code** (Anthropic) | Primary | [Installation](#claude-code) |
 | **Codex** (OpenAI) | Supported | [Installation](#codex-openai) |
 | **OpenCode** | Supported | [Installation](#opencode) |
+| **DeepSeek Harness (DSH)** | Supported | [Installation](#deepseek-harness-dsh) |
 
 ### Installation
 
@@ -49,6 +50,8 @@ For the conversational flow, tell the Agent where to install, which package
 repository/version to use, and which platforms/reviewers to enable. It routes
 to `sw-setup`, verifies the manifest/checksums, preserves existing config, and
 creates the `services/`, `knowledge/`, `_context/`, and `.worktree/` skeleton.
+`init` also installs `graph-wiki-skills` when missing and builds the
+`knowledge/base` vault; pass `--no-knowledge-base` to skip that.
 See [the package lifecycle guide](docs/package-lifecycle.md).
 
 #### Start through an Agent
@@ -74,21 +77,31 @@ first bootstrap or for environments without an interactive Agent session.
 
 #### Requirement changes during a workflow
 
-Use the change propagator when a requirement changes after design has started:
+Use the change propagator when a requirement changes after design has started.
+Create a CHG record, compute its affected closure, and obtain human approval:
 
 ```bash
-python change.py plan \
+python3 -m closed_loop change new \
   --project-root . \
-  --requirement-id REQ-001 \
-  --kind partial \
-  --current-phase service_design \
-  --change "Add authorization checks"
+  --requirement REQ-20261216-001 \
+  --type scope_change \
+  --summary "Add authorization checks" \
+  --evidence knowledge/designs/REQ-20261216-001/feature-design.md
+
+python3 -m closed_loop change assess \
+  --project-root . \
+  --change CHG-20261216-001 \
+  --impact knowledge/changes/CHG-20261216-001/impact.yaml
+
+python3 -m closed_loop change approve \
+  --project-root . \
+  --change CHG-20261216-001 \
+  --by tech-lead
 ```
 
-`small` edits only the current step, `partial` regenerates the current and
-downstream phases from the earliest affected phase, and `large` creates a new
-requirement from ideation. Apply a reviewed packet with
-`change.py apply --approve`; see [the change propagation guide](skills/sw-change-propagator/references/change-propagation.md).
+The controller applies an approved CHG with
+`python3 -m closed_loop control apply-change` and closes it with
+`verify-change` after affected stages pass. See [the change request guide](skills/sw-change-propagator/references/change-propagation.md).
 
 #### Claude Code
 
@@ -98,7 +111,7 @@ requirement from ideation. Apply a reviewed packet with
 
 ```bash
 mkdir -p knowledge
-mkdir -p knowledge/sw-controller
+mkdir -p knowledge/pipeline
 mkdir -p services knowledge
 ```
 
@@ -183,6 +196,42 @@ Or point to a local clone:
 
 Restart OpenCode. All skills auto-register.
 
+#### DeepSeek Harness (DSH)
+
+See [docs/INSTALL-dsh.md](docs/INSTALL-dsh.md) for the full guide.
+
+DSH reads the Codex skill roots: `<projectRoot>/.agents/skills` and
+`~/.agents/skills`. There is no separate DSH install directory — the same
+installed copy serves both platforms.
+
+**Quick install:**
+
+```bash
+python install.py --target /path/to/project --dsh
+# or user-wide
+python install.py --user --dsh
+```
+
+`--dsh` writes `.agents/skills/` but skips Codex hook configuration, so a
+DSH-only project gets no `.codex/` files. Passing `--codex` too installs the
+same skills once and adds the Codex hooks.
+
+Or copy the skill directories directly:
+
+```bash
+mkdir -p /path/to/project/.agents/skills
+cp -R skills/* /path/to/project/.agents/skills/
+```
+
+Restart the session. The catalog lists all skills; load one with
+`skill sw-controller`.
+
+DSH installs skills only: it has no hook-file mechanism, and its subagents are
+prompt/preset composed rather than `agents/*.md` files. Behavioral rules still
+apply through `AGENTS.md`, and
+[`skills/using-harness/references/dsh-tools.md`](skills/using-harness/references/dsh-tools.md)
+maps the platform-neutral tool intent to DSH tools.
+
 ### Quick Start
 
 Four scenarios — pick your starting point:
@@ -256,7 +305,7 @@ multiagents/
 │   ├── sw-plan-executor/    # Plan execution orchestrator (NEW)
 │   ├── sw-change-propagator/ # Requirement change propagation (NEW)
 │   ├── sw-brainstorming/    # Pre-design exploration (NEW)
-│   └── ...                  # 37 more skills
+│   └── ...                  # 39 more skills
 ├── agents/                  # Standalone agent prompt templates
 ├── services/                # User-provided source repositories
 ├── knowledge/               # Project knowledge + workflow state
@@ -290,6 +339,7 @@ multiagents/
 - Browse the agent catalog: [docs/agents.md](docs/agents.md)
 - Understand the architecture: [docs/architecture.md](docs/architecture.md)
 - Configure your project: [docs/configuration.md](docs/configuration.md)
+- Know what is scripted vs. prose: [docs/scriptability.md](docs/scriptability.md)
 - Customize lint check and deploy: [docs/customization.md](docs/customization.md)
 - Explore skill definitions: `skills/sw-controller/SKILL.md`, `skills/sw-tdd-agent/SKILL.md`
 - Learn the Harness Framework: [../harness_framework/](../harness_framework/)
@@ -316,6 +366,7 @@ multiagents/
 | **Claude Code** (Anthropic) | 主要平台 | [安装](#claude-code-1) |
 | **Codex** (OpenAI) | 已支持 | [安装](#codex-openai-1) |
 | **OpenCode** | 已支持 | [安装](#opencode-1) |
+| **DeepSeek Harness (DSH)** | 已支持 | [安装](#deepseek-harness-dsh-1) |
 
 ### 安装
 
@@ -327,7 +378,9 @@ python package.py init --target /path/to/project --platform all
 ```
 
 也可以通过本地目录或远程 Git 仓库发布、下载和安装。Agent 会先询问目标目录、
-来源版本、平台和配置，再执行初始化。详见 [打包生命周期文档](docs/package-lifecycle.md)。
+来源版本、平台和配置，再执行初始化。`init` 默认会安装 `graph-wiki-skills` 并建立
+`knowledge/base` 知识库；传 `--no-knowledge-base` 可跳过。详见
+[打包生命周期文档](docs/package-lifecycle.md)。
 
 #### 通过 Agent 快速开始（推荐）
 
@@ -361,7 +414,7 @@ python scripts/interactive-init.py
 
 ```bash
 mkdir -p knowledge
-mkdir -p knowledge/sw-controller
+mkdir -p knowledge/pipeline
 mkdir -p services knowledge
 ```
 
@@ -445,6 +498,37 @@ multi_agent = true
 ```
 
 重启 OpenCode，所有技能自动注册。
+
+#### DeepSeek Harness (DSH)
+
+完整指南：[docs/INSTALL-dsh.md](docs/INSTALL-dsh.md)
+
+DSH 读取 Codex 的技能根：`<项目根>/.agents/skills` 与 `~/.agents/skills`，
+不单独建 DSH 目录——同一份安装同时服务两个平台。
+
+**快速安装：**
+
+```bash
+python install.py --target /path/to/project --dsh
+# 或安装到用户级
+python install.py --user --dsh
+```
+
+`--dsh` 写入 `.agents/skills/`，但不写 Codex hook 配置，因此只用 DSH 的项目不会产生
+`.codex/` 文件。同时传 `--codex` 时技能只装一份，并额外写入 Codex hooks。
+
+也可以直接复制技能目录：
+
+```bash
+mkdir -p /path/to/project/.agents/skills
+cp -R skills/* /path/to/project/.agents/skills/
+```
+
+重启会话后，技能目录会列出全部技能，用 `skill sw-controller` 加载。
+
+DSH 平台只安装技能：DSH 没有 hook 文件机制，subagent 由提示词/预设组合，而不是
+`agents/*.md` 文件。行为规则仍通过 `AGENTS.md` 生效；平台中立工具到 DSH 工具的映射见
+[`skills/using-harness/references/dsh-tools.md`](skills/using-harness/references/dsh-tools.md)。
 
 ### 快速开始
 

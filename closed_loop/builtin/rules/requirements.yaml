@@ -1,0 +1,27 @@
+rule_packs:
+  - id: requirements.functional
+    version: 1
+    title: 需求规格功能基线
+    applies_to: [requirements]
+    rules:
+      - id: REQ-PROBLEM-01
+        statement: 需求必须清楚描述问题、目标和范围边界。
+        severity: error
+        evidence_slots: [problem_statement, scope]
+        verify: [check.requirements.functional@1]
+      - id: REQ-AC-01
+        statement: 验收标准必须具体、可验证，并能关联到用户故事或场景。
+        severity: error
+        evidence_slots: [acceptance_criteria]
+        verify: [check.requirements.functional@1]
+        guidance: 避免“好用”“快速”等不可判定描述；每条 AC 要有稳定 ID。
+      - id: REQ-CONSTRAINT-01
+        statement: 约束、假设和风险必须显式记录。
+        severity: error
+        evidence_slots: [constraints, risks_assumptions]
+        verify: [check.requirements.functional@1]
+      - id: REQ-STATUS-01
+        statement: 需求状态历史必须保持可追溯。
+        severity: warning
+        evidence_slots: [status_history]
+        verify: [check.requirements.functional@1]

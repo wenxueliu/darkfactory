@@ -1,7 +1,7 @@
 # 用例注册契约 (Test Case Schema)
 
 本文件是需求 ↔ 用例关联的**唯一数据契约**。所有层级的用例都必须能被
-`trace.py` 解析；不能解析的用例不进入追溯，也不被门禁承认。
+`closed_loop trace` 解析；不能解析的用例不进入追溯，也不被门禁承认。
 
 ## 1. 稳定 ID
 
@@ -59,7 +59,7 @@ updated_at: '2026-12-13'
 | `status` | ✅ | 只有 `active` 参与覆盖与门禁 |
 | `asset.test_file` + `asset.test_method` | L1 ✅ | 测试文件与方法必须真实存在（执行时校验） |
 | `asset.collection` 或 `asset.request_name` | L2 ✅ | Newman 集合路径 / 请求名 |
-| `guards` | — | 缺陷 ID 列表；`issue.py guard` 会回写 |
+| `guards` | — | 缺陷 ID 列表；`closed_loop issue guard` 会回写 |
 | `last_run` | ✅ | 结果与时间由执行者回写，不得手填 `pass` |
 
 ## 3. L3 用例（E2E）
@@ -103,7 +103,7 @@ cases:
 - 一个用例可以覆盖多条 AC（`ac_ids` 列表），但必须分别证明；不得为了凑
   覆盖把无关 AC 塞进来。
 - 层间不是替代关系：涉及 API 契约的 AC 必须有 L2；涉及用户旅程的 AC 必须
-  有 L3；纯逻辑的 AC 至少有 L1。`trace.py` 只做“至少一层”检查，分层义务由
+  有 L3；纯逻辑的 AC 至少有 L1。`closed_loop trace` 只做“至少一层”检查，分层义务由
   设计门禁按 `references/traceability-rules.md` 判定。
 
 ## 5. 禁止事项

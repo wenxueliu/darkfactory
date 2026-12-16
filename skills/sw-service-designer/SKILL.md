@@ -148,10 +148,11 @@ Fallbacks:
 4. Validate `design_scope` before reading upstream artifacts. Report the
    resolved scope, type, definition resources, and all effective paths.
 
-The built-in contract is `sw.service-design` version `1.0`, with stable
+The built-in contract is `sw.service-design` version `1.1`, with stable
 sections `technical_decisions`, `architecture_design`, `api_design`,
-`state_management`, `error_handling`, `security_design`, `unit_test_design`,
-and `api_test_design`.
+`state_management`, `error_handling`, `security_design`, `performance_design`,
+`unit_test_design`, and `api_test_design`. The default Profile selects the
+Rule Packs `design.functional@1`, `design.security@1`, and `design.performance@1`.
 
 ### Step 1: Consume and validate the selected upstream design context
 
@@ -309,7 +310,7 @@ definition:
   document_type: service-design
   variant: backend
   contract: sw.service-design
-  version: "1.0"
+  version: "1.1"
   resources:
     template: {scope, path}
     gate: {scope, path|NOT_DECLARED}
@@ -382,7 +383,8 @@ Status semantics:
 | Technical design | S1–S2 define concrete decisions, alternatives, responsibilities, components, data flow, and implementation boundaries | `technical_decisions` + `architecture_design` | Yes |
 | Interface/data contract | S3 defines concrete endpoint/event/schema inputs, outputs, errors, auth, compatibility, and ownership, or an N/A rationale | `api_design` | Yes |
 | State and failure behavior | S4–S5 cover legal/illegal transitions, retries, timeouts, idempotency, degradation, recovery, and observable errors | `state_management` + `error_handling` | Yes |
-| Security | S6 covers authentication, authorization, input validation, data protection, secrets, and audit/verification method | `security_design` | Yes |
+| Security | S6 covers authentication, authorization, input validation, data protection, secrets, and audit/verification method; evaluated by `design.security@1` | `security_design` | Yes |
+| Performance | S9 covers measurable latency/throughput/resource targets, capacity bottlenecks, and cache/rate-limit/degradation behavior; evaluated by `design.performance@1` | `performance_design` | Yes |
 | UT/integration tests | Every public component/operation has happy and error/boundary cases, edge coverage, concrete data, and AC traceability | `unit_test_design` | Yes |
 | API test artifacts | Every endpoint or equivalent interface has normal, failure, and auth/data-integrity coverage; collection and environment are valid and case IDs match | JSON files + `api_test_design` | Yes |
 | Cross-service consistency | `cross_service_detail` does not contradict Stage 1 provider/consumer, protocol, schema, SLA, dependency, or deployment decisions; `single_service` does not silently expand scope | Selected upstream context + grill result | Yes for conflict |

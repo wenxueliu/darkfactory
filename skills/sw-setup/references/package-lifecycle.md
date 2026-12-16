@@ -10,7 +10,9 @@ harness-multiagents-{version}.tar.gz.sha256
 ```
 
 The archive contains a root `harness-package.json` plus the skills, hooks,
-agent templates, platform plugin files, documents, and the package installer.
+agent templates, platform plugin files, `document_contracts/` and
+`closed_loop/` (the pip-installed machine layer), `scripts/` (interactive init
+and tooling), documents, and the package installer.
 The manifest is schema `1.0.0` and records the package version, source Git
 revision, supported platforms/scopes, and a SHA-256 entry for each payload
 file. Archives reject absolute paths, parent traversal, symbolic links, and
@@ -29,7 +31,7 @@ Local and remote Git repositories use `packages/index.json`:
     "2.0.0": {
       "artifact": "harness-multiagents-2.0.0.tar.gz",
       "sha256": "...",
-      "manifest": {"name": "harness-multiagents", "version": "2.0.0"}
+      "manifest": {"name": "harness-multiagents", "version": "2.1.0"}
     }
   }
 }
@@ -48,7 +50,7 @@ unrelated files.
 | `publish` | Archive | Writes local `packages/`, or commits/pushes a remote Git repository. |
 | `download` | Archive, local index, HTTP index, or Git repository | Copies and validates one archive. |
 | `install` | Any download source | Installs selected platform files and an installation record. |
-| `init` | Current checkout or package source | Creates the workspace skeleton, then optionally installs. |
+| `init` | Current checkout or package source | Creates the workspace skeleton and the `knowledge/base` vault (installing `graph-wiki-skills` when absent), then optionally installs. |
 
 `install --scope project --target /path/to/project` is the explicit project
 form. `install --scope user` defaults to the user's home directory; an
@@ -76,8 +78,8 @@ user has not expressed a conflicting preference.
 ## Failure handling
 
 - Invalid manifest/checksum: stop and report `BLOCKED`.
-- Missing local repository version: report the available/latest resolution;
-  do not select an arbitrary artifact.
+- Missing local repository version: the error lists the available versions;
+  report them and do not select an arbitrary artifact.
 - Missing Git: local build/download/install remain usable; remote Git actions
   are `BLOCKED`.
 - Existing configuration: preserve it, report it as preserved, and ask before

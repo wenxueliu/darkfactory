@@ -1,24 +1,17 @@
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import yaml
+
+from closed_loop import issues as issue
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "sw-issue-manager" / "SKILL.md"
 SCHEMA = ROOT / "skills" / "sw-issue-manager" / "references" / "issue-schema.md"
 POLICY = ROOT / "skills" / "sw-issue-manager" / "references" / "guard-policy.md"
-SCRIPT = ROOT / "skills" / "sw-issue-manager" / "scripts" / "issue.py"
-
-SPEC = importlib.util.spec_from_file_location("harness_issue", SCRIPT)
-assert SPEC is not None and SPEC.loader is not None
-issue = importlib.util.module_from_spec(SPEC)
-sys.modules["harness_issue"] = issue
-SPEC.loader.exec_module(issue)
 
 
 def _workspace(tmp_path: Path) -> Path:
@@ -130,7 +123,7 @@ def test_issue_skill_declares_contract_and_dependencies() -> None:
 
     assert frontmatter["metadata"]["version"] == "1.0.0"
     names = {item["name"] for item in frontmatter["metadata"]["external_dependencies"]}
-    assert {"issue.py", "PyYAML", "sw-traceability"} <= names
+    assert {"closed_loop", "PyYAML", "sw-traceability"} <= names
     for section in (
         "## Input Contract",
         "## External Dependency Metadata",

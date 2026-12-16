@@ -1,0 +1,302 @@
+# pipeline/policy.yaml
+#
+# 流水线策略：粒度、并发、门禁、新鲜度、变更处置、版本规则。
+# 模板和调度器只读本文件；不要在模板里硬编码第二份阈值。
+
+schema_version: 1
+policy_version: 1
+updated_at: '2026-12-13'
+
+# --------------------------------------------------------------------------- #
+# 任务粒度
+# --------------------------------------------------------------------------- #
+granularity:
+  one_service_per_task: true
+  one_repo_per_task: true
+  max_acs_per_task: 3
+  max_changed_files: 12
+  max_changed_lines: 400
+  max_estimate_hours: 4
+  max_context_tokens: 60000
+  primary_test_layers: 1
+  split_order: [service, contract, module, behavior, mechanical_refactor]
+  split_when:
+    - touches_more_than_one_service
+    - touches_more_than_one_deployable_unit
+    - ac_count_exceeded
+    - changed_files_exceeded
+    - changed_lines_exceeded
+    - estimate_exceeded
+    - context_budget_exceeded
+    - requires_more_than_one_primary_test_layer
+  contract_task_rules:
+    - cross_service_change_starts_with_contract_task
+    - consumers_depend_on_contract_task
+    - contract_task_is_never_parallel_with_consumers
+  within_service:
+    mode: serial
+    order: [schema, domain, api, ui, docs]
+    reason: 避免同仓并发写冲突与上下文漂移
+  across_services:
+    mode: parallel_if_no_blocking_edge
+    blocking_edge_types: [CONTRACT, API, DATA]
+    non_blocking_edge_types: [SEQ]
+
+# --------------------------------------------------------------------------- #
+# 调度与并发
+# --------------------------------------------------------------------------- #
+scheduling:
+  one_writer_per_service: true   # dev + fix + change 写同一服务时也串行
+  default_max_parallel_services: 4
+  default_max_parallel_fix_tasks: 2
+  queue_order: [service_order, priority, dependency_ready_at, created_at]
+  pause_scope: affected_services_only
+  lock_ttl_minutes: 120
+  lock_heartbeat_minutes: 10
+  stale_lock_recovery: true
+  dispatch_source: knowledge/pipeline/dispatch-manifest.yaml
+  run_registry: knowledge/pipeline/runs
+
+# --------------------------------------------------------------------------- #
+# 新鲜度
+# --------------------------------------------------------------------------- #
+freshness:
+  case_result_max_age_days: 7
+  design_evidence_max_age_hours: 24
+  gate_result_max_age_hours: 24
+  require_ac_revision_match: true
+  require_commit_match: true
+  stale_result_treated_as: not_run
+
+# --------------------------------------------------------------------------- #
+# 门禁
+# --------------------------------------------------------------------------- #
+gates:
+  G1_design:
+    owner: flow.orchestrate@1
+    checks:
+      - every_ac_has_planned_case
+      - every_ac_has_required_layer
+      - every_task_has_exactly_one_service
+      - every_task_has_ac_owner_estimate_dod
+      - within_service_tasks_serial
+      - dependency_graph_acyclic
+      - no_blocking_open_question
+      - contract_task_before_consumers
+      - low_confidence_tasks_split
+    on_fail: decompose
+    max_returns: 2
+    then: human
+
+  G2_development:
+    owner: task.execute@1
+    checks:
+      - review_p0_p1_zero
+      - review_p2_zero_or_fixed
+      - unit_tests_all_pass
+      - api_tests_pass_or_justified_skip
+      - ui_tests_pass_or_justified_skip
+      - new_cases_registered
+      - case_last_run_fresh
+      - commit_trailers_complete
+      - changed_files_within_allowed_paths
+      - estimate_and_actual_recorded
+    on_fail: implement
+    max_returns: 2
+    then: human
+
+  G3_integration:
+    owner: flow.orchestrate@1
+    checks:
+      - ac_coverage_100
+      - every_active_case_fresh_result
+      - every_failure_classified
+      - every_product_defect_has_issue
+      - every_requirement_gap_has_change
+      - no_unmapped_test_result
+      - no_stale_case
+    on_fail: triage
+    max_returns: 2
+    then: human
+
+  G4_fix:
+    owner: issue.manage@1
+    checks:
+      - guard_case_active_same_requirement
+      - fails_before_proven
+      - passes_after_proven
+      - regression_selected_pass
+      - issue_closure_evidence_complete
+      - knowledge_entry_written
+    on_fail: guard
+    max_returns: 2
+    then: human
+
+  CHANGE_closure:
+    owner: change.assess@1
+    checks:
+      - dispositions_all_done
+      - revision_updated
+      - change_approved
+      - change_verified
+      - change_open_cleared
+      - affected_tasks_refreshed
+      - affected_cases_refreshed
+      - affected_stages_fresh
+    on_fail: apply
+    max_returns: 2
+    then: human
+
+  G5_release:
+    owner: release.manage@1
+    checks:
+      - all_tasks_done
+      - no_unwaived_p0_p1_p2_issue
+      - all_active_cases_fresh_pass
+      - all_changes_verified
+      - trace_check_pass
+      - issue_check_pass
+      - human_approval_recorded
+      - rollback_plan_present
+      - version_recorded
+      - release_commit_recorded
+    on_fail: preflight
+    max_returns: 2
+    then: human
+
+# --------------------------------------------------------------------------- #
+# 变更处置
+# --------------------------------------------------------------------------- #
+change:
+  id_prefix: CHG
+  require_human_approval: true
+  require_evidence: true
+  require_impact_closure: true
+  freeze_done_tasks: true            # 已完成任务永不改写
+  successor_for_affected_done: true  # 受影响时新建 successor 任务
+  pause_running_at_safe_boundary: true
+  refresh_ready_in_place: true
+  supersede_on_material_change: true
+  case_refresh_policy: affected_only
+  keep_unaffected_case_results: true
+  retire_without_delete: true
+  successor_run_for_completed_instance: true
+  idempotency_key: '{change_id}:{entity_type}:{entity_id}'
+  material_change_when:
+    - ac_added_or_removed
+    - service_boundary_changed
+    - contract_changed
+    - data_model_changed
+    - acceptance_layer_changed
+  minor_change_when:
+    - ac_clarified_without_scope_change
+    - error_code_or_message_changed
+    - boundary_description_added
+
+# --------------------------------------------------------------------------- #
+# 实体状态与责任
+# --------------------------------------------------------------------------- #
+entities:
+  requirement:
+    required_ownership: [creator, owner, executor]
+    required_workload: [estimate_hours]
+    statuses: [draft, clarifying, designed, decomposing, in_dev, in_test, release_ready, released, blocked, cancelled]
+  task:
+    required_ownership: [creator, owner, executor]
+    required_workload: [estimate_hours]
+    statuses: [proposed, ready, running, paused, review, done, failed, cancelled, superseded]
+    validities: [valid, stale, invalidated]
+  case:
+    required_ownership: [creator, owner, executor]
+    required_workload: [estimate_hours]
+    statuses: [draft, active, quarantined, stale, retired, superseded, obsolete]
+  issue:
+    required_ownership: [creator, owner, executor]
+    required_workload: [estimate_hours]
+    statuses: [reported, triaged, rca_confirmed, fix_verified, guard_bound, closed, duplicate, wontfix, deferred]
+  change:
+    required_ownership: [creator, owner, executor]
+    required_workload: [estimate_hours]
+    statuses: [proposed, approved, applying, applied, verified, rejected, withdrawn]
+  run:
+    statuses: [queued, running, paused, succeeded, failed, aborted, superseded]
+  release:
+    required_ownership: [creator, owner, executor]
+    required_workload: [estimate_hours]
+    statuses: [planned, blocked, ready, approved, released, rolled_back, cancelled]
+
+# --------------------------------------------------------------------------- #
+# 追踪不变量
+# --------------------------------------------------------------------------- #
+invariants:
+  - id: I1
+    rule: every_ac_has_active_case
+    enforced_at: [G1, G3, G5]
+  - id: I2
+    rule: every_active_case_has_fresh_result
+    enforced_at: [G3, G5]
+  - id: I3
+    rule: every_closed_issue_has_guard_proof
+    enforced_at: [G4, G5]
+  - id: I4
+    rule: every_task_single_service_with_ac_owner_estimate
+    enforced_at: [G1]
+  - id: I5
+    rule: every_commit_has_req_task_instance_trailer
+    enforced_at: [G2]
+  - id: I6
+    rule: every_run_maps_to_template_version
+    enforced_at: [G1, G2, G3, G4, G5]
+  - id: I7
+    rule: no_unverified_change_before_release
+    enforced_at: [G5]
+  - id: I8
+    rule: no_stale_entity_before_release
+    enforced_at: [G5]
+
+# --------------------------------------------------------------------------- #
+# 版本与发布
+# --------------------------------------------------------------------------- #
+release:
+  versioning: semver
+  auto_rules:
+    breaking: major
+    feature: minor
+    fix_or_docs: patch
+  require_human_approval: true
+  require_push_confirmation: true
+  tag_format: 'v{version}'
+  allow_dry_run: true
+  block_on_severities: [P0, P1, P2]
+  report_only_severities: [P3]
+  require_rollback_plan: true
+
+# --------------------------------------------------------------------------- #
+# 估算校准
+# --------------------------------------------------------------------------- #
+estimation:
+  unit: hours
+  require_confidence: true
+  calibration_window_days: 90
+  min_samples_before_adjustment: 20
+  group_by: [service_id, task_type]
+  metric: median_actual_over_estimate
+  record_actual_source: [session_duration, manual_correction]
+  low_confidence_requires_split: true
+
+# --------------------------------------------------------------------------- #
+# 路径（相对项目根）
+# --------------------------------------------------------------------------- #
+paths:
+  requirements: knowledge/requirements
+  tasks: knowledge/tasks
+  cases: knowledge/test-cases
+  issues: knowledge/issues
+  changes: knowledge/changes
+  runs: knowledge/pipeline/runs
+  releases: knowledge/releases
+  tracker: knowledge/requirements-tracker.yaml
+  lock_file: knowledge/pipeline/locks.yaml
+  dispatch_manifest: knowledge/pipeline/dispatch-manifest.yaml
+  active_context: knowledge/pipeline/active
+  worktree_registry: knowledge/flow.orchestrate@1/worktree-registry.yaml

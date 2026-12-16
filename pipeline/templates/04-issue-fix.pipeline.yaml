@@ -1,0 +1,247 @@
+# sw-fix —— T4 Issue 修复模板规格
+#
+# 独立会话执行；唯一输入是 Issue 的 session-context.md。修复必须留下
+# fails_before / passes_after 守卫证据。
+
+apiVersion: dsh.pipeline/v1
+kind: PipelineTemplateSpec
+metadata:
+  name: sw-fix
+  version: 1
+  stage: fix
+  owner: issue.manage@1
+  description: >
+    复现一个 Issue，确认根因，做最小修复，绑定守卫用例，跑最小回归，
+    直到失败用例通过并闭合 Issue。
+  consumes:
+    - ISS-*
+    - TC-*（守卫/检出用例）
+  produces:
+    - git commit（fix）
+    - knowledge/issues/{ISS}/issue.yaml（fix/guard/closed）
+    - knowledge/test-cases/{TC}.yaml（guards 回写）
+    - knowledge/lessons/*
+  gates: [G4]
+  # deferred/wontfix 由 closed_loop issue 的 approval 字段处理，不在模板里开人工门
+  human_gates: []
+
+spec:
+  params:
+    type: object
+    required: [instance_id, issue_id]
+    properties:
+      instance_id:
+        type: string
+        pattern: '^INST-FIX-[0-9]{8}-[0-9]{3}$'
+      issue_id:
+        type: string
+        pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+      change_id:
+        type: [string, "null"]
+  defaults:
+    reasoning_effort: high
+  tasks:
+    - id: load
+      title: 加载独立修复上下文
+      do: |
+        只读取 knowledge/issues/{issue_id}/session-context.md 和 issue.yaml。
+        校验：
+        1. Issue 未闭合；已闭合则写 NOOP 并正常结束。
+        2. 关联需求/AC/用例存在；ac_ids 为空时写入 blockers，并提示先开 CHG
+           补 AC（不允许修一个没有 AC 的行为）。
+        3. 有检出用例、复现证据、环境信息；缺失时写入 blockers。
+        4. 服务锁：同一服务已有 running 的 dev 或 fix 实例时排队，不并行改
+           同一仓库；通过后占用锁，结束由 finalize/调度器释放。
+        写 runs/{instance_id}.yaml：stage=fix、issue_id、status=running；
+        写 knowledge/pipeline/active/fix.json：instance_id、issue_id、
+        requirement_id、service_id、detected_case；gate 检查从这里读。
+        Issue.instance_ids 追加。
+        返回 YAML：status、issue、requirement、case、blockers[]。
+        禁止：从聊天记录补上下文；猜测复现步骤；直接改代码。
+      output: knowledge/pipeline/runs/{{instance_id}}.yaml
+      retry:
+        max_attempts: 1
+
+    - id: load-check
+      title: 校验修复入口
+      depends_on: [load]
+      checks:
+        - kind: script
+          run: python3 -m closed_loop control check-preconditions --stage fix --context knowledge/pipeline/active/fix.json
+          on_fail:
+            target: load
+            reason: Issue 缺 AC/检出用例/证据，或服务锁被占用。
+      max_returns: 2
+
+    - id: reproduce
+      title: 建立确定性复现
+      depends_on: [load-check]
+      do: |
+        使用 {{capability:issue.analyze@1}} 建立最小、确定性的失败复现：
+        1. 给出可直接执行的命令（测试/脚本/curl），记录退出码和失败输出。
+        2. 确认失败原因与 Issue 描述一致；不一致则记录并请求人工确认。
+        3. 保存 evidence/reproduce.log。
+        4. 不能复现时写入 blockers 并以非零退出结束任务，记录尝试过的命令与环境差异，不要猜。
+        返回 YAML：status、command、exit_code、evidence、matches_issue。
+      output: knowledge/issues/{{issue_id}}/evidence/reproduce.log
+
+    - id: rca
+      title: 根因分析
+      depends_on: [reproduce]
+      do: |
+        使用 {{capability:issue.analyze@1}} 做根因分析，区分：
+        - 代码逻辑缺陷（missing_branch_guard / wrong_state_transition / ...）
+        - 契约不一致
+        - 数据/迁移问题
+        - 需求缺口（requirement_gap）
+        输出：根因摘要、证据、影响面、修复方案、风险。
+        如果是 requirement_gap：不要修；开 CHG（status=proposed）并以非零退出
+           结束任务，调度器会启动 T6 变更模板。
+        连续 3 次无法确认根因时，调用 {{capability:consultation.advise@1}}，仍无结论则升级人工。
+        返回 YAML：status、root_cause_class、summary、evidence、fix_plan、
+        requirement_gap。
+      output: knowledge/issues/{{issue_id}}/evidence/rca.md
+
+    - id: fix
+      title: TDD 最小修复
+      depends_on: [rca]
+      do: |
+        使用 {{capability:code.implement@1}}，按 rca.fix_plan 做最小修复：
+        1. 先写/确认一个失败测试，证明修复前为红（可作为守卫候选）。
+        2. 最小实现使测试转绿；不重构无关代码，不扩大范围。
+        3. 只改 Issue 归属服务与允许路径；跨服务根因回 load 重新分派。
+        4. 每轮保存 RED/GREEN 证据。
+        5. commit message 必须带 trailer：
+           Req: REQ-...
+           Issue: ISS-...
+           Instance: INST-FIX-...
+        6. 写回 Issue.fix（commit、summary、evidence、issue_trailer、
+           instance_id），供 T3 integrate 合并。
+        返回 YAML：status、changed_files[]、commits[]、red_green[]。
+        禁止：改 AC 迎合实现；删除失败测试；顺手重构；修多个 Issue。
+      output: knowledge/issues/{{issue_id}}/evidence/fix.log
+
+    - id: fix-check
+      title: 复核根因与修复
+      depends_on: [reproduce, rca, fix]
+      checks:
+        - kind: model
+          rubric: >
+            独立复核：根因是否由复现证据推出；修复是否针对根因、是否最小、
+            是否有修前红证据；是否引入无关变更；是否误判为需求缺口。
+          causes:
+            - id: rca-unproven
+              when: 根因没有证据支撑或无法解释复现
+              target: rca
+            - id: symptom-fix
+              when: 修复只掩盖症状或未触及根因
+              target: fix
+            - id: scope-creep
+              when: 修改超出 Issue 范围
+              target: fix
+            - id: requirement-gap
+              when: 根因是 AC 缺失/错误
+              target: reproduce
+      max_returns: 2
+
+    - id: verify-detected
+      title: 重跑检出用例
+      depends_on: [fix-check]
+      do: |
+        重跑 Issue.detected_by.case_id 指向的原始失败用例：
+        1. 使用用例 asset 的真实命令/集合/浏览器场景执行。
+        2. 必须从 fail 变为 pass；保存日志/报告。
+        3. 回写该用例 last_run（result/at/evidence/instance_id/commit/
+           ac_revision(s)）。
+        4. 仍失败则记录差异并以非零退出结束任务，回到 fix。
+        返回 YAML：status、case_id、before、after、evidence。
+        禁止：换成另一个用例冒充；跳过原始失败场景。
+      output: knowledge/issues/{{issue_id}}/evidence/detected-case.log
+
+    - id: guard
+      title: 绑定守卫用例并采集证明
+      depends_on: [verify-detected]
+      do: |
+        使用 {{capability:issue.manage@1}} 与 guard_proof.py：
+        1. 选择最低层、能失败的守卫用例（L1 优先，其次 L2，L3 需浏览器证据）。
+        2. 守卫必须同需求、active、关联正确 AC；现有用例不能证明时，新增一个
+           active 用例并登记 requirement_id/ac_ids/asset/ownership/workload。
+        3. 在父提交（修前）和修复提交（修后）分别执行，保存
+           fails_before / passes_after；修前必须是断言失败，不是收集错误。
+        4. 回写用例 guards[] 与 Issue.guards/guard_proof。
+        返回 YAML：status、guard_case、fails_before、passes_after、valid。
+        禁止：用碰巧通过的测试冒充守卫；用收集错误冒充修前失败；
+        选择不同需求的用例。
+      output: knowledge/issues/{{issue_id}}/guard-proof.yaml
+
+    - id: regression
+      title: 最小回归
+      depends_on: [guard]
+      do: |
+        使用 {{capability:test.traceability@1}} 的 closed_loop trace select，按 changed_files/服务/AC/层
+        选择最小回归集；未闭合 Issue 的守卫总是带上。
+        1. 执行回归并保存结果。
+        2. 回归失败：判断是修复引入还是既有失败；引入则回 fix。
+        3. 回写相关 TC.last_run（带 instance_id/commit）。
+        返回 YAML：status、selected[]、passed、failed、case_results[]。
+      output: knowledge/issues/{{issue_id}}/evidence/regression.yaml
+
+    - id: close
+      title: 闭合 Issue 并沉淀知识
+      depends_on: [regression]
+      do: |
+        1. 校验：检出用例已从 fail 转 pass；守卫用例 active、同需求、有 pass
+           证据；Issue 有 rca/fix/guard_proof；回归通过。
+        2. 使用 {{capability:issue.manage@1}} close，写 knowledge/lessons/*（root_cause_class、
+           guard_case、service_id）。
+        3. 更新 Issue.status=closed、closed_at、knowledge_entry；重建 index。
+        4. 若守卫失效或同指纹复发，建新 Issue 并 recurrence_of 指向旧 Issue；
+           不直接重开。
+        返回 YAML：status、issue_status、knowledge_entry、recurrence。
+        禁止：证据不全就关闭；把 deferred 当 closed；删除 Issue 历史。
+      output: knowledge/issues/{{issue_id}}/issue.yaml
+      retry:
+        max_attempts: 1
+
+    - id: gate
+      title: G4 修复门禁
+      depends_on: [verify-detected, guard, regression, close]
+      checks:
+        - kind: script
+          run: python3 -m closed_loop control gate --gate G4 --only detected --context knowledge/pipeline/active/fix.json
+          on_fail:
+            target: verify-detected
+            reason: 原始失败用例未转绿；回到检出用例重跑。
+        - kind: script
+          run: python3 -m closed_loop control gate --gate G4 --only guard --context knowledge/pipeline/active/fix.json
+          on_fail:
+            target: guard
+            reason: 守卫证据不成立；补证据后重跑。
+        - kind: script
+          run: python3 -m closed_loop control gate --gate G4 --only closure --context knowledge/pipeline/active/fix.json
+          on_fail:
+            target: close
+            reason: 关闭证据/知识条目/回归不完整；补齐后重跑。
+        - kind: model
+          rubric: >
+            独立复核 G4：守卫 fails_before/passes_after 成立；回归通过；Issue
+            关闭证据完整；知识条目已写；没有用 deferred 逃避。
+          causes:
+            - id: guard-invalid
+              when: 守卫不能证明修前失败/修后通过
+              target: guard
+            - id: closure-gap
+              when: 关闭缺证据或知识条目
+              target: close
+      max_returns: 2
+
+    - id: finalize
+      title: 记录 G4 并回链需求
+      depends_on: [gate]
+      do: |
+        本节点只做记录。读取 gate 检查写入的
+        knowledge/pipeline/runs/{instance_id}.gate.yaml（完整门禁）或 knowledge/pipeline/runs/{instance_id}.G4.*.gate.yaml（按 --only 分开的检查类），把 G4 汇总进
+        runs/{instance_id}.yaml 的 gate_results；把 Issue 的修复结果链接回
+        需求/用例/发布候选。
+        返回 YAML：status、gate、failures[]、next_action。
+      output: knowledge/pipeline/runs/{{instance_id}}.yaml

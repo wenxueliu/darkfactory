@@ -1,7 +1,7 @@
 document_type: service-design
 variant: bff
 contract: sw.service-design
-version: "1.0"
+version: "1.1"
 
 resources:
   template: ../../../service-design-template-bff.md

@@ -26,7 +26,7 @@ from typing import Any
 try:
     import yaml
 except ImportError as exc:  # pragma: no cover - depends on install environment
-    raise RuntimeError("issue.py requires PyYAML >= 6.0") from exc
+    raise RuntimeError("closed_loop issue requires PyYAML >= 6.0") from exc
 
 
 SCHEMA_VERSION = 1
@@ -342,7 +342,7 @@ def _render_session_context(issue: dict[str, Any]) -> str:
         "- [ ] 最小修复提交，附验证证据",
         "- [ ] 在能拦住它的最低层新增/修正守卫用例，并绑定本 issue",
         "- [ ] 提供 `fails_before`（修前红）与 `passes_after`（修后绿）证据",
-        "- [ ] 登记/更新用例，执行 `trace.py record-run`",
+        "- [ ] 登记/更新用例，执行 `python3 -m closed_loop trace record-run`",
         "- [ ] 写 1 条结构化知识（含 `guard_case` 与 `root_cause_class`）",
         "",
         "## 6. 禁止",
@@ -725,7 +725,7 @@ def cmd_close(project_root: Path, args: argparse.Namespace) -> int:
         if last_run.get("result") != "pass" or not last_run.get("evidence"):
             raise IssueError(
                 f"guard {case_id} has no passing run with evidence; "
-                "record it with trace.py record-run or collect before closing"
+                "record it with closed_loop trace record-run or collect before closing"
             )
     knowledge = _require_file(project_root, args.knowledge, "knowledge_entry")
     issue.update({
@@ -857,7 +857,7 @@ def cmd_fingerprint(args: argparse.Namespace) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="issue.py",
+    parser = argparse.ArgumentParser(prog="python3 -m closed_loop issue",
                                      description="Defect lifecycle and guard binding")
     parser.add_argument("--project-root", type=Path, default=Path("."))
     sub = parser.add_subparsers(dest="command", required=True)

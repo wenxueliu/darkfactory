@@ -9,7 +9,7 @@ paths:
     plan_root: knowledge/plans
     tasks: knowledge/tasks.yaml
     dependencies: knowledge/requirements/{requirement_id}/dependencies.json
-    worktree_registry: knowledge/sw-controller/worktree-registry.yaml
+    worktree_registry: knowledge/pipeline/worktree-registry.yaml
     tracker: knowledge/requirements-tracker.yaml
     design_decisions: knowledge/design-decisions.md
     service_roots: services

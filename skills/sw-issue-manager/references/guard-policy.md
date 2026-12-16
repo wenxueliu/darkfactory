@@ -35,7 +35,7 @@ python guard_proof.py --issue ISS-... --case TC-... \
   --require-failure-pattern "AssertionError" --json
 
 # 然后直接绑定
-python issue.py guard --id ISS-... --case TC-... --proof-json <guard-proof.json>
+python3 -m closed_loop issue guard --id ISS-... --case TC-... --proof-json <guard-proof.json>
 ```
 
 `guard_proof.py` 的行为：
@@ -54,7 +54,7 @@ python issue.py guard --id ISS-... --case TC-... --proof-json <guard-proof.json>
 时用 `--require-failure-pattern` 指定期望的断言/异常文本。
 
 L3/UI 用例无法自动执行：用 `sw-browser-tester` 在修复前后各跑一次，手工附上
-WebBridge 证据，再执行 `issue.py guard --fails-before ... --passes-after ...`。
+WebBridge 证据，再执行 `closed_loop issue guard --fails-before ... --passes-after ...`。
 
 手工兜底（不推荐）：
 
@@ -65,13 +65,13 @@ git worktree add /tmp/guard-check <fix-parent-commit>
 ```
 
 没有 `fails_before` 的守卫视为**未证明**：它可能只是恰好通过，不能阻止
-回归。`issue.py guard` 会校验两个路径都存在，`issue.py check` 会再次校验。
+回归。`closed_loop issue guard` 会校验两个路径都存在，`closed_loop issue check` 会再次校验。
 
 ## 3. 需求缺口优先
 
 如果缺陷违反的行为**没有任何 AC 覆盖**，按以下顺序处理：
 
-1. 先走 `sw-change-propagator`（`partial`）更新 `requirement.md`，补 AC；
+1. 先走 `sw-change-propagator` 创建并评估 CHG，补齐 AC；
 2. 再登记用例并把 `ac_ids` 指向新 AC；
 3. 最后绑定守卫并关闭。
 
@@ -87,15 +87,15 @@ git worktree add /tmp/guard-check <fix-parent-commit>
   - 复查既有守卫为何没拦住（层级错误？数据不真实？被跳过？）；
   - 写一条知识（pattern/lesson）并考虑 ADR；
   - 在 issue 中记录“为什么既有守卫失效”。
-- 同一问题的重复上报用 `issue.py duplicate --of`，不新建独立修复流程。
+- 同一问题的重复上报用 `closed_loop issue duplicate --of`，不新建独立修复流程。
 
 ## 5. 延迟与豁免
 
 只有人能决定“不修”：
 
 ```bash
-issue.py defer  --id ISS-... --reason "..." --approved-by "<name>"
-issue.py wontfix --id ISS-... --reason "..." --approved-by "<name>"
+closed_loop issue defer  --id ISS-... --reason "..." --approved-by "<name>"
+closed_loop issue wontfix --id ISS-... --reason "..." --approved-by "<name>"
 ```
 
 `deferred` 仍计为未闭合，交付门禁默认阻断；人工签字接受风险后，在
@@ -103,16 +103,16 @@ Release Notes 与交付门禁中显式记录。`wontfix` 必须给出“为何�
 
 ## 6. 关闭前必须真的跑过
 
-`issue.py close` 要求每个守卫用例 `last_run.result == pass` 且带 `evidence`。
+`closed_loop issue close` 要求每个守卫用例 `last_run.result == pass` 且带 `evidence`。
 顺序是：
 
 ```bash
-trace.py record-run --case TC-... --result pass --evidence <guard-after.log>
-# 或 trace.py collect --source junit|newman|browser ...
-issue.py close --id ISS-... --knowledge ...
+closed_loop trace record-run --case TC-... --result pass --evidence <guard-after.log>
+# 或 closed_loop trace collect --source junit|newman|browser ...
+closed_loop issue close --id ISS-... --knowledge ...
 ```
 
-`issue.py check` 还会校验 `rca.evidence`、`fix.evidence`、`guard_proof` 两份
+`closed_loop issue check` 还会校验 `rca.evidence`、`fix.evidence`、`guard_proof` 两份
 日志和 `knowledge_entry` 仍然存在；证据文件被删除的已闭合问题会让门禁失败。
 
 ## 7. 反模式
@@ -130,7 +130,7 @@ issue.py close --id ISS-... --knowledge ...
 
 - 守卫用例必须登记在 `knowledge/test-cases/**` 或
   `knowledge/requirements/{REQ}/e2e-cases.yaml`，并带 `guards: [ISS-...]`。
-- `trace.py derive` 会把“已闭合问题是否都有守卫”计入
+- `closed_loop trace derive` 会把“已闭合问题是否都有守卫”计入
   `traceability.yaml.issues.guard_gaps`；交付门禁 G5 读取该字段。
-- `trace.py record-run` 必须记录守卫用例的执行结果，否则它只是“存在”，
+- `closed_loop trace record-run` 必须记录守卫用例的执行结果，否则它只是“存在”，
   不是“在跑”。

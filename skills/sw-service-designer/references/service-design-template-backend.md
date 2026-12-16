@@ -1,7 +1,7 @@
 ---
 document_type: service-design
 contract: sw.service-design
-contract_version: "1.0"
+contract_version: "1.1"
 ---
 
 # 后端服务设计模板 (Backend Service Design Template)
@@ -182,3 +182,20 @@ assertThat(result).isEqualTo(expected);
 |------|------|
 | Postman Collection | `paths.artifact_targets.api_collection` |
 | Environment | `paths.artifact_targets.api_environment` |
+
+<!-- section-id: performance_design -->
+## S9. 性能设计
+
+| 指标 | 目标值 | 测量方式 |
+|------|--------|---------|
+| 延迟 (p95/p99) | {目标值} | {压测/APM/日志} |
+| 吞吐/并发 | {目标值} | {压测/监控} |
+| 资源上限 | {CPU/内存/连接数目标} | {监控/压测} |
+
+### 瓶颈与容量
+{预期的热点路径、依赖容量、扩展方式和容量上限}
+
+### 缓存、限流与降级
+{缓存策略、限流/熔断、降级行为和恢复条件}
+
+**最少要求:** 至少给出延迟/吞吐目标、容量瓶颈，以及缓存或降级策略。

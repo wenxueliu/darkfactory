@@ -70,7 +70,7 @@ Before any action, verify intent:
 | "implement X", "add Y", "create Z" (Explicit — appears clear but must pass clarification) | Implementation (needs verification) | ideation (requirement-clarification) → design → plan → delegate or execute |
 | "create X", "build Y", "new feature" (no clear design) | Implementation (design needed) | ideation (requirement-clarification) → sw-brainstorming → topology route → service/feature design → execution planning |
 | "install", "download", "package", "publish", "initialize Harness" | Setup/distribution | `sw-setup` interview → package verification → workspace init → service discovery |
-| "需求变更", "局部调整", "改需求", "变更影响" | Change propagation | `sw-change-propagator` → version current/downstream phases → re-gate → resume |
+| "需求变更", "局部调整", "改需求", "变更影响" | Change request | `sw-change-propagator` → CHG + impact closure + dispositions → human approval → `control apply-change` → re-gate |
 | "look into X", "check Y", "investigate" | Investigation | codebase-explorer → report findings |
 | "what do you think about X?" | Evaluation | evaluate → propose → wait for confirmation |
 | "X is broken", "I'm seeing error Y" | Fix needed | **clarify first** (what exactly? confirmed?) → `sw-issue-manager` intake → independent session → diagnose → fix → guard → verify |
@@ -145,7 +145,7 @@ Load available config from `{project-root}/_context/config.yaml` and `{project-r
 - **当前需求状态**: 读取 `current_phase` 和 `status` 确定需求所处阶段
 - **阶段前置条件**: 检查各 phase 的 `status` 是否达到 `done` 才允许 phase transition
 - **产出物清单**: 读取各 phase 的 `artifacts` 验证输出文件是否存在
-- **追溯摘要**: 读取 `verification`（AC 覆盖、用例通过、open_issues、guard_gaps），交付前必须以 `trace.py check` 的新鲜结果为准
+- **追溯摘要**: 读取 `verification`（AC 覆盖、用例通过、open_issues、guard_gaps），交付前必须以 `closed_loop trace check` 的新鲜结果为准
 - **更新职责**: 控制器在完成 merge 和 test 阶段后，更新对应 phase 的 tracker 条目
 
 ### Workspace Preflight (统一仓库模型)
@@ -184,7 +184,7 @@ Load available config from `{project-root}/_context/config.yaml` and `{project-r
        └─ triage（漏测归因 + 指纹）→ session-context.md
             └─ 独立会话 /sw-issue {id}：建反馈环 → rca → fix
                  └─ guard（最低层用例 + fails_before / passes_after）
-                      └─ close（写知识）→ trace.py record-run
+                      └─ close（写知识）→ closed_loop trace record-run
 ```
 
 规则：
@@ -192,10 +192,10 @@ Load available config from `{project-root}/_context/config.yaml` and `{project-r
 - `open_issues > 0` 阻止 `test → delivery`；`deferred` 必须有人工签字。
 - 同一指纹复发不允许再次“修 + 加测试”了事：先复盘既有守卫为何失效，再决定
   是否升级为设计问题（ADR/pattern）。
-- 缺陷若暴露需求缺口（无 AC 覆盖），先走 `sw-change-propagator` 补 AC，再挂
-  用例与守卫。
-- 控制器不直接改代码、不关闭 issue；只验证 `issue.py check` 与
-  `trace.py check` 的新鲜证据。
+- 缺陷若暴露需求缺口（无 AC 覆盖），先走 `sw-change-propagator` 创建 CHG 并补齐 AC，
+  批准应用后再挂用例与守卫。
+- 控制器不直接改代码、不关闭 issue；只验证 `closed_loop issue check` 与
+  `closed_loop trace check` 的新鲜证据。
 
 ## Capabilities
 
@@ -213,16 +213,19 @@ controller starts service discovery or any development phase. If the target's
 `services/` directory is empty, setup may be `READY` but the development route
 remains blocked until the user adds a source repository.
 
-### 变更传播 (Change Propagation)
+### 变更请求 (Change Request)
 | Capability | Route |
 | ---------- | ----- |
-| 小修改 | Delegate to `sw-change-propagator`; edit only the current step |
-| 部分改动 | Delegate to `sw-change-propagator`; regenerate from earliest affected phase through delivery |
-| 大修改 | Delegate to `sw-change-propagator`; create a new requirement and restart ideation |
-| 已完成下游修改 | Consume `change-propagation.yaml` and each `phase-deltas/*.md`; never reuse superseded artifacts |
+| 新需求变更 | Delegate to `sw-change-propagator`: create the CHG, assess affected closure, validate it |
+| 影响闭包 | Delegate to `sw-change-propagator`; affected tasks/cases/issues need dispositions |
+| 变更批准 | Human decision; record it through `closed_loop change approve` |
+| 应用与验证 | Controller/T6 runs `closed_loop control apply-change`, reruns affected stages, then `verify-change`; CHG must be `verified` and `change_open=false` before release |
+| 范围独立的新结果 | Create a new requirement through `sw-requirements-clarifier`; do not overload one CHG |
+| 已完成的下游修改 | Freeze completed tasks; create successor tasks; retire cases instead of deleting them; never reuse stale artifacts |
 
-`change_requested` is a blocking phase status. The controller may resume a
-phase only when its target revision is written and its gate passes.
+A CHG in `proposed` or `approved` state that has not been verified blocks phase
+transition; the phase gate can resume only after the affected revision and
+fresh gate evidence exist.
 
 ### 需求阶段 (Ideation)
 | Capability | Route |
@@ -259,11 +262,11 @@ phase only when its target revision is written and its gate passes.
 ### 追溯与缺陷 (Traceability & Defects)
 | Capability | Route |
 | ---------- | ----- |
-| 用例登记与追溯 | Delegate to `sw-traceability` (`trace.py`) |
-| 覆盖/执行/闭合门禁 | Delegate to `sw-traceability` → `trace.py check` |
-| 缺陷受理与生命周期 | Delegate to `sw-issue-manager` (`issue.py`) |
+| 用例登记与追溯 | Delegate to `sw-traceability` (`closed_loop trace`) |
+| 覆盖/执行/闭合门禁 | Delegate to `sw-traceability` → `closed_loop trace check` |
+| 缺陷受理与生命周期 | Delegate to `sw-issue-manager` (`closed_loop issue`) |
 | 独立修复会话 | `sw-issue-manager` → `/sw-issue {issue_id}` + `session-context.md` |
-| 守卫绑定与闭合 | `sw-issue-manager` → `issue.py guard` / `close` |
+| 守卫绑定与闭合 | `sw-issue-manager` → `closed_loop issue guard` / `close` |
 
 ### 执行阶段 (Execution)
 | Capability | Route |
@@ -325,7 +328,7 @@ phase only when its target revision is written and its gate passes.
 
 - **Delegate by default.** Work yourself only when the task is trivially simple (single file, known location, <10 lines). Your role is Intent Gate + Phase Transition — route and gate, never execute phase work.
 - **Ideation phase:** Delegate requirements clarification to `sw-requirements-clarifier`, value assessment to `sw-value-judgment`, KB query to `sw-knowledge-agent`.
-- **Requirement changes:** Delegate all non-trivial changes to `sw-change-propagator` before modifying a completed downstream artifact or task.
+- **Requirement changes:** Delegate all non-trivial changes to `sw-change-propagator` to create and validate a CHG before modifying a completed downstream artifact or task.
 - **Planning phase:** After the applicable design gates pass, delegate complex or multi-step execution planning to sw-strategic-planner. It consumes design artifacts and must not make feature/service design decisions.
 - **Design phase:** Route by topology: one service → sw-service-designer directly; multiple services → sw-feature-designer → sw-service-designer (parallel per service) → sw-e2e-designer.
 - **Decomposition phase:** Delegate to `sw-task-decomposer`. It handles service identification, DAG construction, wave batching, tasks.yaml + dependencies.json output.
@@ -366,7 +369,7 @@ When Worktree Controllers report status, respond according to:
 
 在检查阶段过渡条件时，**以 `requirements-tracker.yaml` 为权威数据源**。先读 tracker 确认各 phase 状态，再与以下规则交叉验证。tracker 中 `status: done` 的 phase 即视为已完成，`status: blocked` 的 phase 阻止所有后续过渡。
 
-`change_requested`、`stale` 和存在 `superseded_by` 的 phase 也阻止正常过渡；必须先读取对应的 `change-propagation.yaml`，完成该 phase 的目标 revision 和门禁，再继续向后推进。
+存在未验证的 CHG（`change_open: true`，或 CHG 状态未到 `verified`）时阻止正常过渡；必须先应用 CHG、重跑受影响阶段并通过门禁，再由 `control verify-change` 关闭。`stale` 用例和存在 `superseded_by` 的实体也阻止正常过渡，直到完成新的 revision 和证据。
 
 `sw-controller` 独占写入 `phases.design`：进入设计阶段时置为
 `in_progress`；按服务拓扑完成适用的设计 Agent 和总设计门禁后，才置为
@@ -406,7 +409,7 @@ execution → merge:
   ✅ All worktrees report DONE or human-approved DONE_WITH_CONCERNS
   ✅ Code review passed: 0 P0, 0 P1 (logic + security + performance + context)
   ✅ Unit tests + API tests: 100% PASS (UT layer + API layer)
-  ✅ Every new test registered as a TC-* case with fresh evidence (`trace.py check`)
+  ✅ Every new test registered as a TC-* case with fresh evidence (`closed_loop trace check`)
   ✅ Contract tests PASS where cross-repository contracts exist
 
 merge → test:
@@ -423,8 +426,8 @@ test → delivery:
   ✅ Rollback plan confirmed
   ✅ Browser E2E: all functional/non-functional/compatibility PASS
   ✅ Visual regression approved (or baselines updated)
-  ✅ `trace.py check` PASS: every AC covered, every active case fresh-passing, no open issue, no guard gap
-  ✅ `issue.py check` PASS: closed issues have guard proofs
+  ✅ `closed_loop trace check` PASS: every AC covered, every active case fresh-passing, no open issue, no guard gap
+  ✅ `closed_loop issue check` PASS: closed issues have guard proofs
   → Update tracker: phases.test.status = done, completed_at = today
 ```
 

@@ -1,0 +1,101 @@
+bindings:
+- capability: requirements.clarify@1
+  adapter:
+    type: skill
+    name: sw-requirements-clarifier
+- capability: requirements.value@1
+  adapter:
+    type: skill
+    name: sw-value-judgment
+- capability: design.feature@1
+  adapter:
+    type: skill
+    name: sw-feature-designer
+- capability: design.service@1
+  adapter:
+    type: skill
+    name: sw-service-designer
+- capability: design.e2e@1
+  adapter:
+    type: skill
+    name: sw-e2e-designer
+- capability: planning.decompose@1
+  adapter:
+    type: skill
+    name: sw-task-decomposer
+- capability: context.explore@1
+  adapter:
+    type: skill
+    name: sw-codebase-explorer
+- capability: code.implement@1
+  adapter:
+    type: skill
+    name: sw-tdd-agent
+- capability: code.lint@1
+  adapter:
+    type: skill
+    name: sw-lint-checker
+- capability: review.logic@1
+  adapter:
+    type: skill
+    name: sw-reviewer-logic
+- capability: review.security@1
+  adapter:
+    type: skill
+    name: sw-reviewer-security
+- capability: review.performance@1
+  adapter:
+    type: skill
+    name: sw-reviewer-performance
+- capability: review.context@1
+  adapter:
+    type: skill
+    name: sw-reviewer-context
+- capability: test.traceability@1
+  adapter:
+    type: skill
+    name: sw-traceability
+- capability: test.integration@1
+  adapter:
+    type: skill
+    name: sw-integration-tester
+- capability: test.browser@1
+  adapter:
+    type: skill
+    name: sw-browser-tester
+- capability: issue.manage@1
+  adapter:
+    type: skill
+    name: sw-issue-manager
+- capability: issue.analyze@1
+  adapter:
+    type: skill
+    name: sw-systematic-debugging
+- capability: change.assess@1
+  adapter:
+    type: skill
+    name: sw-change-propagator
+- capability: flow.orchestrate@1
+  adapter:
+    type: skill
+    name: sw-controller
+- capability: task.execute@1
+  adapter:
+    type: skill
+    name: sw-worktree-controller
+- capability: release.manage@1
+  adapter:
+    type: skill
+    name: sw-delivery-manager
+- capability: release.deploy@1
+  adapter:
+    type: skill
+    name: sw-deployer
+- capability: code.finish@1
+  adapter:
+    type: skill
+    name: sw-finishing-branch
+- capability: consultation.advise@1
+  adapter:
+    type: skill
+    name: sw-strategic-advisor

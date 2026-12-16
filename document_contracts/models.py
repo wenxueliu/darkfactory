@@ -38,6 +38,8 @@ class DocumentDefinition:
     version: str
     resources: dict[str, ResourceSelection] = field(default_factory=dict)
     candidates: tuple[Path, ...] = ()
+    rule_packs: tuple[str, ...] = ()
+    evidence_slots: tuple[str, ...] = ()
 
     def resource(self, name: str) -> ResourceSelection | None:
         return self.resources.get(name)

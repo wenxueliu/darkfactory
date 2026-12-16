@@ -39,6 +39,10 @@ grep。`knowledge/` 下的其他目录（`requirements/`、`test-cases/`、`issu
 
 ## 两层结构：编写层与检索层
 
+两层目录名有重叠（`decisions/`、`domains/`、`patterns/` 各出现两次，
+`index.md` 也有两份），但**不是重复存储**：编写层是源文件，检索层是编译产物。
+`init` 会把这条边界写进 `knowledge/README.md`，避免 Agent 写错层或手改 vault。
+
 ### 编写层 — `knowledge/` 下的知识与状态
 
 各 Skill 直接读写的权威产物（ADR、模式、经验、契约、服务概览、需求/用例/
@@ -75,7 +79,7 @@ knowledge/base/
 └── _meta/
 ```
 
-编写层到检索层的映射：
+同名目录与检索层的映射（`knowledge/README.md` 同步维护）：
 
 | 编写层 | vault 类别 |
 |--------|-----------|
@@ -125,12 +129,14 @@ KB 目录结构的建立分两阶段，各自在不同时机触发：
 mkdir -p services knowledge/{patterns,decisions,lessons,contracts}
 mkdir -p knowledge/{domains,services}
 mkdir -p knowledge/reviews
-mkdir -p knowledge/sw-controller
+mkdir -p knowledge/pipeline
 ```
 
-此阶段产物：**空的目录结构**，没有任何知识内容。`knowledge/base/` 由
-`graph-wiki setup` 建立；其余工作流目录由 `sw-setup` 创建。这一步由人在
-项目初始化时完成。
+此阶段产物：工作流目录骨架 + **空的 vault**，没有任何知识内容。
+`sw-setup` 的 `python package.py init` 默认完成两件事：缺 `graph-wiki` 时先
+`pip install graph-wiki-skills`，再执行 `graph-wiki setup --vault knowledge/base
+--agent none --knowledge-pack software-knowledge`。重复执行会复用已有 vault，
+不会重写。只有显式传 `--no-knowledge-base` 才跳过，此时初始化报 `SKIPPED`。
 
 ### 第二阶段：自动生成内容（首次 `/sw-controller 初始化` 时）
 
@@ -178,7 +184,7 @@ mkdir -p knowledge/sw-controller
 | `knowledge/domains/{domain}/` | 涉及多个代码仓的领域知识 | 自动分类 + 人工调整领域归属 |
 | `knowledge/services/{id}/decisions/` | 服务级设计决策 | 自动写入，服务负责人可补充 |
 | `knowledge/base/`（vault） | 经校准后可检索的知识页 | `graph-wiki` 导入/编译，人校准后生效 |
-| `knowledge/test-cases/`、`knowledge/issues/` | 用例与缺陷注册表（工作流状态，不是知识） | `trace.py` / `issue.py` 维护 |
+| `knowledge/test-cases/`、`knowledge/issues/` | 用例与缺陷注册表（工作流状态，不是知识） | `closed_loop trace` / `closed_loop issue` 维护 |
 
 **基本原则：能从代码检测的，不手写。需要判断和决策的，Agent 自动生成初稿，人审核确认。**
 

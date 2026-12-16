@@ -4,11 +4,11 @@ description: "黑灯工厂缺陷生命周期 Agent。Use when a defect escapes i
 metadata:
   version: "1.0.0"
   external_dependencies:
-    - name: issue.py
-      version: "1.0.0"
+    - name: closed_loop
+      version: "0.1.0"
       type: TOOL
       required: true
-      purpose: manage issue state transitions, guard proofs, and derived index
+      purpose: manage issue state transitions, guard binding, and derived index
     - name: guard_proof.py
       version: "1.0.0"
       type: TOOL
@@ -82,16 +82,16 @@ reported → triaged → rca_confirmed → fix_verified → guard_bound → clos
 
 | Transition | Command | Required evidence |
 |---|---|---|
-| `reported` | `issue.py new` | title, requirement, service, severity, source; optional detected case and evidence |
-| `triaged` | `issue.py triage` | `escaped_from`, `root_cause_class`, fingerprint (supplied or computed) |
-| `rca_confirmed` | `issue.py rca` | root-cause summary + evidence file |
-| `fix_verified` | `issue.py fix` | commit, summary, verification evidence file |
-| `guard_bound` | `issue.py guard` | active guard case in the same requirement + `fails_before` + `passes_after` |
-| `closed` | `issue.py close` | guard case has a passing run with evidence + knowledge entry |
-| `duplicate` | `issue.py duplicate` | existing target issue |
-| `deferred` / `wontfix` | `issue.py defer` / `wontfix` | reason + human approver |
+| `reported` | `closed_loop issue new` | title, requirement, service, severity, source; optional detected case and evidence |
+| `triaged` | `closed_loop issue triage` | `escaped_from`, `root_cause_class`, fingerprint (supplied or computed) |
+| `rca_confirmed` | `closed_loop issue rca` | root-cause summary + evidence file |
+| `fix_verified` | `closed_loop issue fix` | commit, summary, verification evidence file |
+| `guard_bound` | `closed_loop issue guard` | active guard case in the same requirement + `fails_before` + `passes_after` |
+| `closed` | `closed_loop issue close` | guard case has a passing run with evidence + knowledge entry |
+| `duplicate` | `closed_loop issue duplicate` | existing target issue |
+| `deferred` / `wontfix` | `closed_loop issue defer` / `wontfix` | reason + human approver |
 
-`issue.py check` re-validates every record and is blocking in delivery.
+`closed_loop issue check` re-validates every record and is blocking in delivery.
 
 ## Escape Attribution
 
@@ -103,9 +103,9 @@ reported → triaged → rca_confirmed → fix_verified → guard_bound → clos
 | `L3_UI` | Journey/state/UI behavior missed | L3 |
 | `none` | Not a test gap (e.g. environment drift) | No guard; record why |
 
-If no AC covers the violated behavior, the requirement is incomplete: update
-`requirement.md` (via `sw-change-propagator`) before binding the guard. An
-issue must never be "closed" by editing the AC to match the bug.
+If no AC covers the violated behavior, the requirement is incomplete: open a
+CHG via `sw-change-propagator` and get it approved/applied before binding the
+guard. An issue must never be "closed" by editing the AC to match the bug.
 
 ## Independent Session
 
@@ -113,7 +113,7 @@ The fixing session receives exactly one file:
 `knowledge/issues/{issue_id}/session-context.md`. It contains identity,
 symptom and evidence paths, the deterministic feedback loop, boundaries, the
 definition of done, and the forbidden actions. It is generated and refreshed
-by `issue.py new`, every transition, and `issue.py handoff`.
+by `closed_loop issue new`, every transition, and `closed_loop issue handoff`.
 
 The controller enters the fixing session with `/sw-issue {issue_id}`; the skill
 must not re-explain the defect from chat history. A session that cannot
@@ -136,12 +136,12 @@ reproduce the failure returns `BLOCKED` and records why, rather than guessing.
 
 ## External Dependency Metadata
 
-`issue.py` and PyYAML are required. Optional Skills must be recorded as
+`closed_loop issue` and PyYAML are required. Optional Skills must be recorded as
 `USED`, `SKIPPED`, or `NOT_REQUESTED` with reason, impact, and fallback.
 
 Fallbacks:
 
-- `issue.py` missing or PyYAML unavailable → `BLOCKED`; never hand-edit the
+- `closed_loop issue` missing or PyYAML unavailable → `BLOCKED`; never hand-edit the
   tracker or invent an index;
 - `sw-traceability` unavailable → validate the guard case by reading the
   shard/E2E document directly, and mark coverage as `NOT_CHECKED`;
@@ -163,13 +163,13 @@ operate from memory or chat.
 ### Step 1: Intake (new)
 
 Query the knowledge base for the same service and failure signature before
-filing (see `sw-knowledge-agent`). Run `issue.py new` with the requirement,
+filing (see `sw-knowledge-agent`). Run `closed_loop issue new` with the requirement,
 service, severity, source, detected case, and evidence. The command returns
 the issue id and creates the record, handoff, and evidence directory.
 
 ### Step 2: Triage
 
-Run `issue.py triage` with `escaped_from` and `root_cause_class`. The command
+Run `closed_loop issue triage` with `escaped_from` and `root_cause_class`. The command
 computes a fingerprint and flags recurrence. Do not triage before the failure
 is reproducible; irreproducible defects are recorded as `reported` with the
 missing evidence listed.
@@ -196,7 +196,7 @@ python guard_proof.py --issue {issue_id} --case {case_id} \
   --fix-commit {sha} --test-command "python -m pytest {file}::{method} -q" \
   [--require-failure-pattern "AssertionError"] --json
 # verified=true → guard_proof.fails_before / passes_after are ready
-python issue.py guard --id {issue_id} --case {case_id} --proof-json {proof.json}
+python3 -m closed_loop issue guard --id {issue_id} --case {case_id} --proof-json {proof.json}
 ```
 
 `guard_proof.py` creates detached worktrees under `.worktree/`, runs the case on
@@ -204,20 +204,20 @@ the parent commit (test materialized from the fix commit) and on the fix commit,
 writes both logs into `knowledge/issues/{id}/evidence/`, and cleans up. L3/UI
 guards cannot be auto-proven; attach the WebBridge evidence manually.
 
-Record the guard's passing run first (`trace.py record-run` or `collect`), then
-`issue.py close` with the knowledge entry. `close` refuses a guard whose
+Record the guard's passing run first (`closed_loop trace record-run` or `collect`), then
+`closed_loop issue close` with the knowledge entry. `close` refuses a guard whose
 `last_run.result` is not `pass` or has no evidence path.
 
 ### Step 5: Close and report
 
-`issue.py check` must pass. Report the issue id, fingerprint, escape layer,
+`closed_loop issue check` must pass. Report the issue id, fingerprint, escape layer,
 guard case, and the requirement it reopens or covers.
 
 ## Capabilities
 
 | Capability | Route |
 |---|---|
-| Lifecycle commands | `scripts/issue.py` |
+| Lifecycle commands | `python3 -m closed_loop issue` |
 | Automatic guard proof | `scripts/guard_proof.py` |
 | Issue schema and states | `references/issue-schema.md` |
 | Guard policy and proof rules | `references/guard-policy.md` |
@@ -252,7 +252,7 @@ next_action: "..."
 
 ## State Rules
 
-- Only `issue.py` writes `issue.yaml`, `index.yaml`, and the tracker's
+- Only `closed_loop issue` writes `issue.yaml`, `index.yaml`, and the tracker's
   `verification.open_issues`; never hand-edit them.
 - `issue.md` and `session-context.md` are regenerated on every transition.
 - `guard` is the only command that binds a case's `guards` list.

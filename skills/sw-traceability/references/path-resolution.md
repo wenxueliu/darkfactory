@@ -12,8 +12,8 @@
 | `knowledge/test-cases/TC-*.yaml` | **权威源**（L1/L2 单个用例一个文件） | `sw-tdd-agent`、`sw-service-designer` | 本 Skill、门禁、`sw-delivery-manager` |
 | `knowledge/requirements/{REQ}/e2e-cases.yaml` | **权威源**（L3 用例） | `sw-e2e-designer` | `sw-browser-tester`、本 Skill |
 | `knowledge/requirements/{REQ}/requirement.md` | **权威源**（AC 定义） | `sw-requirements-clarifier` | 本 Skill、所有下游 |
-| `knowledge/test-cases/index.yaml` | 派生（禁止手改） | `trace.py index` / `derive` | 人、报告 |
-| `knowledge/requirements/{REQ}/traceability.yaml` | 派生（禁止手改） | `trace.py derive` / `check` | `sw-controller`、`sw-delivery-manager` |
+| `knowledge/test-cases/index.yaml` | 派生（禁止手改） | `closed_loop trace index` / `derive` | 人、报告 |
+| `knowledge/requirements/{REQ}/traceability.yaml` | 派生（禁止手改） | `closed_loop trace derive` / `check` | `sw-controller`、`sw-delivery-manager` |
 | `knowledge/requirements/{REQ}/traceability.md` | 派生（禁止手改） | 同上 | 人 |
 | `knowledge/requirements-tracker.yaml` | 权威源（阶段状态） | 各阶段 Agent | `sw-controller` |
 

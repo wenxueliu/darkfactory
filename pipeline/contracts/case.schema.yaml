@@ -1,0 +1,185 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://blacklight-factory.dev/schemas/case.schema.yaml
+title: TestCase（用例）
+description: >
+  需求 ↔ AC ↔ 执行结果的关联单元。L1/L2 一用例一文件：
+  knowledge/test-cases/{TC}.yaml；L3 在 requirements/{REQ}/e2e-cases.yaml
+  的 cases 列表内。本契约在现有 closed_loop trace 契约上只增字段，不改旧字段含义。
+type: object
+required:
+  - schema_version
+  - id
+  - requirement_id
+  - ac_ids
+  - layer
+  - service_id
+  - title
+  - status
+  - revision
+  - ownership
+  - workload
+  - asset
+  - last_run
+properties:
+  schema_version:
+    type: integer
+    const: 1
+  id:
+    type: string
+    pattern: '^TC-REQ-[0-9]{8}-[0-9]{3}-(L1|L2|L3)-[0-9]{3}$'
+  legacy_ids:
+    type: array
+    description: 历史 ID（UT-*/API-*/E2E-*），只做映射，不再作主键。
+    items:
+      type: string
+  requirement_id:
+    type: string
+    pattern: '^REQ-[0-9]{8}-[0-9]{3}$'
+  ac_ids:
+    type: array
+    minItems: 1
+    items:
+      type: string
+      pattern: '^AC-[0-9]+$'
+  layer:
+    type: string
+    enum: [L1_UT, L2_API, L3_UI]
+  service_id:
+    type: string
+    minLength: 1
+  title:
+    type: string
+    minLength: 1
+  category:
+    type: string
+    enum: [functional, non-functional, compatibility]
+  subcategory:
+    type: string
+  priority:
+    type: string
+    enum: [P0, P1, P2, P3]
+  status:
+    type: string
+    enum:
+      - draft
+      - active
+      - quarantined
+      - stale
+      - retired
+      - superseded
+      - obsolete
+    description: >
+      只有 active 参与覆盖与门禁；stale 表示 AC revision 变了、旧结果不再新鲜；
+      retired/superseded/obsolete 只保留历史，不参与门禁。执行结果写在
+      last_run.result，不要用 status 表达通过/失败。
+  revision:
+    type: integer
+    minimum: 1
+  ownership:
+    $ref: "./common.schema.yaml#/$defs/ownership"
+  workload:
+    $ref: "./common.schema.yaml#/$defs/workload"
+  asset:
+    type: object
+    properties:
+      test_file:
+        type: [string, "null"]
+        description: L1 必填；必须真实存在。
+      test_method:
+        type: [string, "null"]
+        description: L1 必填；测试方法/函数名。
+      collection:
+        type: [string, "null"]
+        description: L2 必填；Newman 集合路径。
+      request_name:
+        type: [string, "null"]
+        description: L2 必填；Newman 请求名。
+      scenario_id:
+        type: [string, "null"]
+        description: L3 必填；browser-e2e-results.yaml 中的场景键。
+      entry_url:
+        type: [string, "null"]
+        description: L3 入口 URL 或路由。
+      flow:
+        type: array
+        description: L3 的 GIVEN/WHEN/THEN 步骤，按顺序执行。
+        items:
+          type: string
+    additionalProperties: true
+  guards:
+    type: array
+    description: 本用例看护的 Issue；closed_loop issue guard 会回写。
+    items:
+      type: string
+      pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+  last_run:
+    type: object
+    required: [result]
+    properties:
+      at:
+        type: [string, "null"]
+        format: date-time
+      result:
+        type: string
+        enum: [pass, fail, skipped, not_run, partial]
+      evidence:
+        type: [string, "null"]
+      run_id:
+        type: [string, "null"]
+        description: DSH engine run id。
+      instance_id:
+        type: [string, "null"]
+        description: 逻辑实例 ID，与产物/Issue/commit 对齐。
+      commit:
+        type: [string, "null"]
+      ac_revision:
+        type: [integer, "null"]
+        description: 单 AC 用例执行时的 revision；多 AC 用 ac_revisions。
+      ac_revisions:
+        type: object
+        description: 多 AC 用例的 AC→revision 映射；任一与当前值不一致则结果不新鲜。
+        additionalProperties:
+          type: integer
+          minimum: 1
+      duration_seconds:
+        type: [number, "null"]
+    additionalProperties: true
+  trace:
+    type: object
+    properties:
+      task_ids:
+        type: array
+        items:
+          type: string
+          pattern: '^TASK-REQ-[0-9]{8}-[0-9]{3}-[0-9]{3}$'
+      issue_ids:
+        type: array
+        items:
+          type: string
+          pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+      change_id:
+        type: [string, "null"]
+    additionalProperties: false
+  given:
+    type: array
+    items:
+      type: string
+  when:
+    type: array
+    items:
+      type: string
+  then:
+    type: array
+    items:
+      type: string
+  cleanup:
+    type: array
+    items:
+      type: string
+  created_at:
+    type: string
+    format: date-time
+  updated_at:
+    type: string
+    format: date-time
+additionalProperties: true

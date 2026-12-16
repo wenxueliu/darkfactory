@@ -2,12 +2,18 @@
 """Harness Multiagents — One-Click Install Script.
 
 Copies Agent skill files from the multiagents source tree to Claude Code, Codex,
-or both.
+DeepSeek Harness, or any combination.
 
 Installation targets:
   --claude           .claude/skills/  .claude/agents/   (project)
                      ~/.claude/skills/  ~/.claude/agents/   (user)
   --codex            .agents/skills/  (project)  or  ~/.agents/skills/  (user)
+  --dsh              .agents/skills/  (project)  or  ~/.agents/skills/  (user)
+
+DeepSeek Harness discovers skills from `.agents/skills`, the same project and
+user roots Codex uses. There is no separate DSH root: `--dsh` writes the shared
+root but skips Codex hook configuration and Claude-style `agents/*.md`
+templates, so a DSH-only project stays free of `.codex/` files.
 """
 
 import argparse
@@ -27,10 +33,15 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 SOURCE_SKILLS = SCRIPT_DIR / "skills"
 SOURCE_AGENTS = SCRIPT_DIR / "agents"
 SOURCE_HOOKS = SCRIPT_DIR / "hooks"
+SOURCE_PIPELINE = SCRIPT_DIR / "pipeline"
 SOURCE_DOCUMENT_CONTRACTS = SCRIPT_DIR / "document_contracts"
 DOCUMENT_CONTRACTS_DIST = "harness_document_contracts"
 DOCUMENT_CONTRACTS_NAME = "harness-document-contracts"
 DOCUMENT_CONTRACTS_VERSION = "1.0.0"
+SOURCE_CLOSED_LOOP = SCRIPT_DIR / "closed_loop"
+CLOSED_LOOP_DIST = "harness_closed_loop"
+CLOSED_LOOP_NAME = "harness-closed-loop"
+CLOSED_LOOP_VERSION = "0.1.0"
 DOCUMENT_CONTRACTS_RUNTIME_MODULES = {"yaml": "PyYAML>=6.0"}
 
 MINIMAL_SKILLS = {
@@ -42,6 +53,7 @@ MINIMAL_SKILLS = {
 
 PLATFORM_CLAUDE = "claude"
 PLATFORM_CODEX = "codex"
+PLATFORM_DSH = "dsh"
 
 COPY_INDENT = "  "
 
@@ -64,6 +76,16 @@ PLATFORM_CONFIG = {
         "project_agents": ".agents/skills",
         "user_agents": Path.home() / ".agents" / "skills",
         "invoke_hint": "sw-controller (after restart)",
+    },
+    PLATFORM_DSH: {
+        "label": "DeepSeek Harness",
+        # DSH reads the Codex skill roots; there is no DSH-specific directory.
+        "project_skills": ".agents/skills",
+        "user_skills": Path.home() / ".agents" / "skills",
+        # DSH subagents are agent presets, not Markdown agent files.
+        "project_agents": "",
+        "user_agents": "",
+        "invoke_hint": "skill sw-controller",
     },
 }
 
@@ -96,7 +118,8 @@ def build_parser() -> argparse.ArgumentParser:
             "EXAMPLES:\n"
             "  python install.py                                    # current dir, Claude\n"
             "  python install.py --codex                            # current dir, Codex\n"
-            "  python install.py --claude --codex                   # current dir, both\n"
+            "  python install.py --dsh                              # current dir, DeepSeek Harness\n"
+            "  python install.py --claude --codex --dsh             # current dir, all three\n"
             "  python install.py --target /path/to/project          # specific project\n"
             "  python install.py --user                             # user-wide, Claude\n"
             "  python install.py --user --claude --codex --minimal  # user-wide, both\n"
@@ -110,7 +133,8 @@ def build_parser() -> argparse.ArgumentParser:
             "\n"
             "FULL: all skill directories under skills/ (excluding reports/)\n"
             "\n"
-            "Agent templates (agents/*.md) are installed alongside skills for each platform."
+            "Agent templates (agents/*.md) are installed for Claude Code only; DSH uses\n"
+            "skills directly and has no Markdown agent-file convention."
         ),
     )
     parser.add_argument(
@@ -136,6 +160,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="codex",
         help="Install for Codex",
+    )
+    parser.add_argument(
+        "--dsh",
+        action="store_true",
+        dest="dsh",
+        help="Install for DeepSeek Harness (shared .agents/skills root; no hooks or agent templates)",
     )
     parser.add_argument(
         "--minimal",
@@ -184,8 +214,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if not args.user and not args.target:
         args.target = Path.cwd()
 
-    # Default: --claude only when neither specified
-    if not args.claude and not args.codex:
+    # Default: --claude only when no platform is specified
+    if not args.claude and not args.codex and not getattr(args, "dsh", False):
         args.claude = True
 
     return args
@@ -218,6 +248,8 @@ def get_platform_roots(args: argparse.Namespace) -> dict[str, Path]:
         active_platforms.append(PLATFORM_CLAUDE)
     if args.codex:
         active_platforms.append(PLATFORM_CODEX)
+    if getattr(args, "dsh", False):
+        active_platforms.append(PLATFORM_DSH)
 
     for plat in active_platforms:
         cfg = PLATFORM_CONFIG[plat]
@@ -226,9 +258,47 @@ def get_platform_roots(args: argparse.Namespace) -> dict[str, Path]:
         else:
             assert args.target is not None
             root = args.target / cfg["project_skills"]
+        # DSH and Codex share the .agents/skills root. Keep the first selection
+        # so a combined install writes each skill copy once.
+        if any(existing.resolve() == root.resolve() for existing in roots.values()):
+            continue
         roots[plat] = root
 
     return roots
+
+
+
+# ---- pipeline control plane ---------------------------------------------
+
+def install_pipeline(args: argparse.Namespace, dry_run: bool) -> None:
+    """Copy the project-scoped control plane (pipeline/) into the target.
+
+    The pipeline is project state-adjacent product code, not a per-platform
+    skill: it is installed once at the project root, independent of whether
+    Claude/Codex/DSH was selected. User-scope installs skip it because its
+    paths and policy are resolved from the project root.
+    """
+    if getattr(args, "user", False):
+        warn("pipeline/ is project-scoped; skipped for --user install")
+        return
+    target = getattr(args, "target", None)
+    if target is None:
+        warn("pipeline/ install skipped: no project target")
+        return
+    if not SOURCE_PIPELINE.is_dir():
+        warn(f"pipeline/ not found at {SOURCE_PIPELINE}; skipping control plane.")
+        return
+    destination = Path(target) / "pipeline"
+    if dry_run:
+        info(f"[pipeline] {SOURCE_PIPELINE} -> {destination}/")
+        return
+    shutil.copytree(
+        SOURCE_PIPELINE,
+        destination,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"),
+    )
+    success(f"[pipeline] Installed control plane to {destination}")
 
 
 # ---- confirmation -------------------------------------------------------
@@ -313,9 +383,11 @@ def install_agent_templates(
         return
 
     for plat, _skills_root in platform_roots.items():
-        if plat == PLATFORM_CODEX:
-            continue
         cfg = PLATFORM_CONFIG[plat]
+        # Agent templates are a Claude Code convention. Codex has no agent-file
+        # directory, and DSH subagents are prompt/preset composed.
+        if plat != PLATFORM_CLAUDE or not cfg.get("project_agents"):
+            continue
         label = cfg["label"]
         if args.user:
             dest_root = cfg["user_agents"]
@@ -508,6 +580,12 @@ def install_hooks(
         install_claude_hooks(args, dry_run)
     if args.codex:
         install_codex_hooks(args, dry_run)
+    if getattr(args, "dsh", False):
+        info(
+            "[DeepSeek Harness] hooks are Claude Code/Codex configuration; "
+            "DSH has no equivalent hook file. Behavioral rules are delivered "
+            "through AGENTS.md instead."
+        )
 
 
 def copy_hook_scripts(dest_hooks: Path) -> int:
@@ -537,25 +615,24 @@ def _wheel_record_hash(data: bytes) -> str:
     return f"sha256={encoded}"
 
 
-def build_document_contracts_wheel(
-    output_dir: Path, source_root: Path = SCRIPT_DIR
+def _build_pure_python_wheel(
+    output_dir: Path,
+    source_root: Path,
+    package_name: str,
+    distribution: str,
+    name: str,
+    version: str,
+    summary: str,
 ) -> Path:
-    """Build a pure-Python wheel for ``document_contracts`` without setuptools.
-
-    Building the wheel directly keeps installation offline-capable and avoids
-    requiring a build backend (Python 3.12 virtualenvs ship pip but not
-    setuptools).
-    """
-    package_dir = source_root / "document_contracts"
+    """Build a pure-Python wheel without setuptools for offline installation."""
+    package_dir = source_root / package_name
     if not package_dir.is_dir():
-        raise InstallError(f"document_contracts/ not found under {source_root}")
+        raise InstallError(f"{package_name}/ not found under {source_root}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    wheel_name = (
-        f"{DOCUMENT_CONTRACTS_DIST}-{DOCUMENT_CONTRACTS_VERSION}-py3-none-any.whl"
-    )
+    wheel_name = f"{distribution}-{version}-py3-none-any.whl"
     wheel_path = output_dir / wheel_name
-    dist_info = f"{DOCUMENT_CONTRACTS_DIST}-{DOCUMENT_CONTRACTS_VERSION}.dist-info"
+    dist_info = f"{distribution}-{version}.dist-info"
 
     entries: list[tuple[str, bytes]] = []
     for path in sorted(package_dir.rglob("*")):
@@ -568,9 +645,9 @@ def build_document_contracts_wheel(
 
     metadata = (
         "Metadata-Version: 2.1\n"
-        f"Name: {DOCUMENT_CONTRACTS_NAME}\n"
-        f"Version: {DOCUMENT_CONTRACTS_VERSION}\n"
-        "Summary: Machine-layer document contract resolver and validator for Harness\n"
+        f"Name: {name}\n"
+        f"Version: {version}\n"
+        f"Summary: {summary}\n"
         "Requires-Python: >=3.10\n"
         "Requires-Dist: PyYAML>=6.0\n"
     )
@@ -595,6 +672,36 @@ def build_document_contracts_wheel(
         for name, data in entries:
             archive.writestr(name, data)
     return wheel_path
+
+
+def build_document_contracts_wheel(
+    output_dir: Path, source_root: Path = SCRIPT_DIR
+) -> Path:
+    """Build a pure-Python wheel for ``document_contracts`` without setuptools."""
+    return _build_pure_python_wheel(
+        output_dir,
+        source_root,
+        "document_contracts",
+        DOCUMENT_CONTRACTS_DIST,
+        DOCUMENT_CONTRACTS_NAME,
+        DOCUMENT_CONTRACTS_VERSION,
+        "Machine-layer document contract resolver and validator for Harness",
+    )
+
+
+def build_closed_loop_wheel(
+    output_dir: Path, source_root: Path = SCRIPT_DIR
+) -> Path:
+    """Build a pure-Python wheel for the closed-loop framework."""
+    return _build_pure_python_wheel(
+        output_dir,
+        source_root,
+        "closed_loop",
+        CLOSED_LOOP_DIST,
+        CLOSED_LOOP_NAME,
+        CLOSED_LOOP_VERSION,
+        "Skill-independent closed-loop delivery framework for Harness",
+    )
 
 
 def _module_available(python_executable: str, module: str) -> bool:
@@ -652,9 +759,12 @@ def install_machine_layer(
     user: bool = False,
     dry_run: bool = False,
 ) -> dict[str, str]:
-    """Install ``document_contracts`` into the Python environment and verify it."""
+    """Install the machine-layer packages into the Python environment."""
     if dry_run:
-        info(f"[machine layer] pip install {DOCUMENT_CONTRACTS_NAME} -> {python_executable}")
+        info(
+            f"[machine layer] pip install {DOCUMENT_CONTRACTS_NAME} "
+            f"{CLOSED_LOOP_NAME} -> {python_executable}"
+        )
         return {"status": "DRY_RUN", "python": python_executable}
 
     for module, requirement in DOCUMENT_CONTRACTS_RUNTIME_MODULES.items():
@@ -675,28 +785,43 @@ def install_machine_layer(
             )
 
     with tempfile.TemporaryDirectory(prefix="harness-contracts-wheel-") as temporary:
-        wheel = build_document_contracts_wheel(Path(temporary), source_root)
+        wheels = [
+            build_document_contracts_wheel(Path(temporary), source_root),
+            build_closed_loop_wheel(Path(temporary), source_root),
+        ]
         result = _pip_install(
             python_executable,
-            [str(wheel)],
+            [str(wheel) for wheel in wheels],
             break_system_packages=break_system_packages,
             user=user,
             extra_args=("--no-index", "--no-deps", "--force-reinstall"),
         )
     if result.returncode != 0:
         raise InstallError(
-            f"Cannot install {DOCUMENT_CONTRACTS_NAME}: {_pip_failure_hint(result)}"
+            f"Cannot install machine-layer packages: {_pip_failure_hint(result)}"
         )
 
-    if not _module_available(python_executable, "document_contracts"):
-        raise InstallError(
-            f"{DOCUMENT_CONTRACTS_NAME} was installed but is not importable by "
-            f"{python_executable}. Hooks run with `python3`; install with the same "
-            "interpreter that `python3` resolves to."
-        )
+    for module, distribution in (
+        ("document_contracts", DOCUMENT_CONTRACTS_NAME),
+        ("closed_loop", CLOSED_LOOP_NAME),
+    ):
+        if not _module_available(python_executable, module):
+            raise InstallError(
+                f"{distribution} was installed but is not importable by "
+                f"{python_executable}. Hooks run with `python3`; install with the "
+                "same interpreter that `python3` resolves to."
+            )
 
-    info(f"[machine layer] {DOCUMENT_CONTRACTS_NAME} installed into {python_executable}")
-    return {"status": "READY", "python": python_executable, "version": DOCUMENT_CONTRACTS_VERSION}
+    info(
+        f"[machine layer] {DOCUMENT_CONTRACTS_NAME} and {CLOSED_LOOP_NAME} "
+        f"installed into {python_executable}"
+    )
+    return {
+        "status": "READY",
+        "python": python_executable,
+        "version": DOCUMENT_CONTRACTS_VERSION,
+        "closed_loop_version": CLOSED_LOOP_VERSION,
+    }
 
 
 def install_claude_hooks(args: argparse.Namespace, dry_run: bool) -> None:
@@ -851,6 +976,8 @@ def print_summary(
                 assert args.target is not None
                 agents_root = args.target / cfg["project_agents"]
             print(f"  {label:12}  {agents_root}  (agents)")
+    if not args.user and args.target is not None:
+        print(f"  {'Pipeline':12}  {args.target / 'pipeline'}")
     print()
     print("  To start using Harness:")
     for plat in platform_roots:
@@ -890,6 +1017,7 @@ def main(argv: list[str] | None = None) -> None:
     install_skills(args, skill_list, platform_roots, dry_run)
     install_agent_templates(args, platform_roots, dry_run)
     install_hooks(args, platform_roots, dry_run)
+    install_pipeline(args, dry_run)
 
     print_summary(args, platform_roots)
 

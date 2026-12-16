@@ -57,7 +57,7 @@ Answer three questions before you start:
 Create the workspace directories under your project root, then add the two config files:
 
 ```bash
-mkdir -p _context services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,sw-controller}
+mkdir -p _context services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,pipeline}
 ```
 
 **`_context/config.yaml`** (adjust based on your answers above):
@@ -135,7 +135,7 @@ mkdir my-project && cd my-project
 git init
 
 # Create workspace roots; source repositories go under services/
-mkdir -p services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,sw-controller}
+mkdir -p services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,pipeline}
 mkdir -p skills
 ```
 
@@ -278,26 +278,41 @@ Expect 5-10 minutes end to end.
 
 ## Requirement Changes During a Workflow
 
-Classify the change before editing downstream work:
+Record a requirement change as a CHG (Change Request) instead of editing
+completed downstream artifacts directly.
 
-- `small`: edit only the current step;
-- `partial`: regenerate the current and downstream phases from the earliest affected phase;
-- `large`: create a new requirement and restart at ideation.
-
-Generate a reviewable packet first:
+Create a proposed change request:
 
 ```bash
-python /path/to/harness/services/multiagents/change.py plan \
+python3 -m closed_loop change new \
   --project-root . \
-  --requirement-id REQ-001 \
-  --kind partial \
-  --current-phase service_design \
-  --change "Add authorization checks"
+  --requirement REQ-20261216-001 \
+  --type scope_change \
+  --summary "Add authorization checks" \
+  --evidence knowledge/designs/REQ-20261216-001/feature-design.md
 ```
 
-After approval, apply it with `change.py apply --approve`. The packet versions
-each affected phase, records content deltas, and prevents the controller from
-consuming superseded artifacts. See
+Write the impact closure (`affected` and `dispositions`) to `impact.yaml`, then
+merge and validate it:
+
+```bash
+python3 -m closed_loop change assess \
+  --project-root . \
+  --change CHG-20261216-001 \
+  --impact knowledge/changes/CHG-20261216-001/impact.yaml
+```
+
+Record human approval; the controller/T6 applies and verifies the change:
+
+```bash
+python3 -m closed_loop change approve \
+  --project-root . \
+  --change CHG-20261216-001 \
+  --by tech-lead
+```
+
+Apply with `python3 -m closed_loop control apply-change`, then
+`verify-change` after affected stages pass. See
 [change-propagation.md](../skills/sw-change-propagator/references/change-propagation.md).
 
 ## After Your First Run
@@ -323,7 +338,7 @@ Create `knowledge/templates/<document-type>/<variant>/` under the project root w
 
 **I ran into a problem:**
 - Check `knowledge/human-interventions.md` — any blocking escalations
-- Check `knowledge/sw-controller/global-state.yaml` — current phase and progress
+- Check `knowledge/pipeline/global-state.yaml` — current phase and progress
 - Describe the problem directly to sw-controller — it self-diagnoses
 
 ---
@@ -345,7 +360,7 @@ Create `knowledge/templates/<document-type>/<variant>/` under the project root w
 |-----------|----------|---------------|
 | `_context/config.yaml` | Project configuration | You (human) |
 | `knowledge/` | Requirements, designs, tasks, reviews | sw-controller (auto) |
-| `knowledge/sw-controller/` | Orchestration state, worktree registry | sw-controller (auto) |
+| `knowledge/pipeline/` | Orchestration state, worktree registry | sw-controller (auto) |
 | `.worktree/` | Isolated dev environments | Auto created/destroyed |
 | `skills/` | Agent skill definitions | Updated with HW releases |
 | `knowledge/contracts/` | Cross-repository API contracts | sw-controller + human review |

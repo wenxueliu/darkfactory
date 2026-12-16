@@ -7,3 +7,14 @@ resources:
   template: ../../../plan-template.md
   gate: gate.yaml
   validator: validator.yaml
+
+evidence_slots:
+  - tldr
+  - context
+  - work_objectives
+  - verification_strategy
+  - execution_strategy
+  - todos
+  - final_verification
+  - commit_strategy
+  - success_criteria

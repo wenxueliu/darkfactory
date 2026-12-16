@@ -1,7 +1,8 @@
 # 架构决策记录索引 (ADR Index)
 
-ADRs are managed by `kb-log.py decision` — do NOT write ADR content directly in this file.
-Create ADRs with the script and they will be auto-linked in `knowledge/decisions/`.
+ADRs are managed by the `sw-knowledge-agent` skill (`kb-log.py decision`) —
+do NOT write ADR content directly in this file. Load `sw-knowledge-agent` and
+use its documented command; never reference another skill's script by path.
 
 ## 设计需求与 ADR 对照
 
@@ -11,12 +12,9 @@ Create ADRs with the script and they will be auto-linked in `knowledge/decisions
 
 ## 查询
 
-```bash
-# 列出所有 ADR
-python scripts/kb-search.py --type decision --json
-
-# 按关键词查找
-python scripts/kb-search.py "{关键词}" --type decision --max-results 10
+```text
+Load sw-knowledge-agent and list decision entries.
+Load sw-knowledge-agent and search decisions for "{关键词}" (max 10 results).
 ```
 
 ## 更新方式

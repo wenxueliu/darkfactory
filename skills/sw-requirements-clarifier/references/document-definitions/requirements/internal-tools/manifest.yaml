@@ -7,3 +7,20 @@ resources:
   template: template.md
   gate: gate.yaml
   validator: validator.yaml
+
+evidence_slots:
+  - problem_statement
+  - scope
+  - user_scenarios
+  - functional_requirements
+  - acceptance_criteria
+  - integration_points
+  - authorization_model
+  - operations_runbook
+  - constraints
+  - risks_assumptions
+  - value_assessment
+  - status_history
+
+rule_packs:
+  - requirements.functional@1

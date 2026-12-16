@@ -5,3 +5,20 @@ version: "1.0"
 
 resources:
   template: template.md
+
+evidence_slots:
+  - problem_statement
+  - scope
+  - user_stories
+  - acceptance_criteria
+  - compliance_regulatory
+  - non_functional_requirements
+  - constraints
+  - risks_assumptions
+  - value_assessment
+  - sla_requirements
+  - status_history
+  - downstream_references
+
+rule_packs:
+  - requirements.functional@1

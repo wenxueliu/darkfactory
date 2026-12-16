@@ -405,6 +405,18 @@ The patterns come from Wikipedia's ["Signs of AI writing"](https://en.wikipedia.
 | `audience_or_context` | No | Intended reader and situation; decides what background to keep or cut. |
 | `constraints` | No | Length, register, terminology, or passages that must pass through unchanged. |
 
+## External Dependency Metadata
+
+`metadata.external_dependencies` is empty: rewriting is in-context and needs no
+tool or other skill. When a detector is wanted, the optional companion is the
+skill's own `scripts/validate-package.py` (package-shape validation), not a
+text-rule linter.
+
+```text
+USED — none; the skill runs with the model's own prose judgment
+SKIPPED — scripts/validate-package.py; reason: {not requested or unavailable}; impact: package-shape validation only; fallback: run `python scripts/skill_lint.py --skill humanizer --check-refs`
+```
+
 ## Output Contract
 
 - Rewritten text as the primary deliverable.

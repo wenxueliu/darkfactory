@@ -1,0 +1,151 @@
+name: sw-verify
+description: T3 集成测试：合并→环境→用例→执行→triage→G3
+tasks:
+- id: load
+  do: "【sw-verify/load】加载需求、任务与用例状态\n\n读取 requirement.yaml、traceability.yaml、tasks/index.yaml、\ntest-cases/index.yaml。\n校验：\n1. 所有属于该需求的开发任务 status in [done]；否则列出未完成\n   任务并写入 blockers，由 load-check 阻止（除非 params.case_ids 是局部回归）。\n2. 需求 revision 与用例/任务记录一致；不一致的实体列出来。\n3. 环境目标、服务版本、commit 范围已确定。\n写 runs/{instance_id}.yaml：stage=verify、status=running；\n写 knowledge/pipeline/active/verify.json：instance_id、requirement_id、\nchange_id、integration_base；gate 检查从这里读。\n把 requirement.status 置为 in_test（局部回归时保持原状态）。\n返回 YAML：status、requirements_revision、task_summary、case_summary、\nblockers[]。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  output: knowledge/pipeline/runs/{instance_id}.yaml
+  retry:
+    max_attempts: 1
+- id: load-check
+  checks:
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control check-preconditions --stage verify --context knowledge/pipeline/active/verify.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: load
+  depends_on:
+  - load
+- id: integrate
+  do: "【sw-verify/integrate】合并任务分支到集成分支\n\n把本需求所有 done 任务的 commit 合入各仓库的集成分支\nfeature/{requirement_id}：\n1. 按 tasks/index.yaml 的 task.commits[] 与 service_order 逐个合并\n   （cherry-pick 或 merge，按项目策略）；同时合并该需求未闭合/已闭合\n   Issue 的 fix.commit（T4 的修复），确保修复进入集成分支。\n2. 每个服务一个集成分支；同一服务内严格按 service_order。\n3. 冲突不自动做语义解决：记录冲突文件、双方 commit、上下文，\n   返回 BLOCKED，交给冲突修复任务或人工。\n4. 记录每个仓库的 integration_commit，并确认它包含全部任务 commit。\n5. 不 push 远端；发布阶段再推。\n返回 YAML：status、repos[]、integration_commits[]、conflicts[]。\n禁止：丢弃任务 commit；用 ours/theirs 盲目解决；跳过某个服务。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - load-check
+  output: knowledge/pipeline/runs/{instance_id}/integration.yaml
+  retry:
+    max_attempts: 1
+- id: prepare-env
+  do: "【sw-verify/prepare-env】测试环境部署与健康检查\n\n使用 sw-deployer --target test 部署 integrate 产出的集成分支/commit，\n并做健康检查：\n1. 记录部署版本、commit、环境地址、健康检查结果。\n2. 迁移/初始化测试数据；确保幂等。\n3. 环境不可用时写 Issue（title、ownership、workload、source=\n   iteration-test、escaped_from=none、severity=P1）或按策略重试；\n   不要用环境问题掩盖产品失败。\n返回 YAML：status、environment、version、health、evidence[]。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - integrate
+  output: knowledge/pipeline/runs/{instance_id}/evidence/env.yaml
+- id: plan-cases
+  do: "【sw-verify/plan-cases】生成/刷新与 AC 关联的用例\n\n使用 sw-e2e-designer 和 sw-traceability：\n1. 从 requirement.yaml 的 AC 和 design 的用例计划出发，补齐 L2/L3。\n2. 已有用例只刷新受 revision 影响的部分；未受影响的保留 last_run。\n3. 覆盖缺口（AC 没有 active 用例）必须列为 gap，并开\n   CHG-*.yaml（type=requirement_gap, status=proposed），不要自己编 AC。\n4. 新用例 ID 按 TC-{REQ}-{layer}-{NNN} 递增，不复用 retired 编号；\n   写入 title、status=active、revision=1、ownership、workload、\n   asset、last_run.result=not_run、trace。\n5. 重建 test-cases/index.yaml 与 traceability.yaml。\n返回 YAML：status、planned_cases[]、refreshed[]、gaps[]、change_ids[]。\n禁止：删除失败用例；把无关 AC 塞进用例凑覆盖；手写通过结果。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - prepare-env
+  output: knowledge/requirements/{requirement_id}/e2e-cases.yaml
+- id: api
+  do: "【sw-verify/api】执行 L2 API 测试\n\n使用 sw-integration-tester 执行 Newman 集合：\n1. 只跑 params.case_ids 指定或 plan-cases 选中的 L2 用例；\n   全量时跑该需求全部 active L2。\n2. 保存 Newman JSON 报告；逐 request 映射到 TC。\n3. 失败保留原始响应、请求、断言差异，不重试掩盖。\n返回 YAML：status、executed、report、results[]、failure_candidates[]。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - plan-cases
+  output: knowledge/pipeline/runs/{instance_id}/evidence/newman.json
+- id: ui
+  do: '【sw-verify/ui】执行 L3 浏览器测试
+
+
+    使用 sw-browser-tester 通过 Kimi WebBridge 执行 L3 场景：
+
+    1. 只跑 plan-cases 选中的 L3；使用真实浏览器会话。
+
+    2. 每个用例保存截图、关键网络请求、失败步骤。
+
+    3. 结果写 browser-e2e-results.yaml，并映射到 TC。
+
+    返回 YAML：status、executed、results[]、evidence[]。
+
+
+    运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。'
+  depends_on:
+  - plan-cases
+  output: knowledge/requirements/{requirement_id}/browser-e2e-results.yaml
+- id: collect
+  do: "【sw-verify/collect】采集结果并重建追溯\n\n使用 sw-traceability 的 closed_loop trace collect 导入 JUnit/Newman/浏览器结果：\n1. 按 asset 映射到 TC；未映射/歧义测试必须列出，strict 模式下失败。\n2. 回写每个 TC 的 last_run：result/at/evidence/run_id/instance_id/\n   commit/ac_revision。\n3. 重建 traceability.yaml；输出 failure_candidates，但不自动建单。\n返回 YAML：status、collected、unmapped[]、failures[]、coverage。\n禁止：手工写 pass；跳过未映射测试；删除失败记录。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - api
+  - ui
+  output: knowledge/requirements/{requirement_id}/traceability.yaml
+- id: triage
+  do: "【sw-verify/triage】失败分类与建单\n\n对每个失败用例做一次分类，四选一，不允许“待定”：\n- product_defect → 使用 sw-issue-manager 开 ISS（带 requirement、AC、\n  service、severity、detected case、evidence）。\n- case_defect → 修正用例（revision+1），写理由，重跑；必须开一条\n  ISS（source=review, severity=P3）记录用例缺陷，不能静默把红改绿。\n- environment → 开 ISS（escaped_from=none）或记录重试；不得伪装产品失败。\n- requirement_gap → 开 CHG（type=requirement_gap, status=proposed），\n  附 AC 缺口与建议；不要开 ISS 直接修；调度器随后启动 T6 变更模板。\n用 sw-systematic-debugging 做最小复现，禁止在分类前改代码。\n回写用例 trace.issue_ids / change_id。\n返回 YAML：status、classified[]、issue_ids[]、change_ids[]、\nunclassified[]。\n禁止：把需求缺口当产品 bug 修；把产品 bug 当用例问题改测试；\n未分类就进入 gate。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
+  depends_on:
+  - collect
+  output: knowledge/requirements/{requirement_id}/triage.yaml
+- id: gate
+  checks:
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control gate --gate G3 --only coverage --context knowledge/pipeline/active/verify.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: plan-cases
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control gate --gate G3 --only failures --context knowledge/pipeline/active/verify.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: triage
+  - kind: model
+    rubric: '在工作区运行命令：
+
+      `python3 -m closed_loop control gate --gate G3 --only freshness --context knowledge/pipeline/active/verify.json`
+
+      退出码 0 判定为通过；非 0、命令无法执行或输出显示失败判定为不通过。只运行校验命令；命令自身可能写 gate 结果文件，不要修改其他文件。'
+    causes:
+    - id: command-failed
+      when: 命令非零退出、无法执行，或输出明确判定失败
+      target: collect
+  - kind: model
+    rubric: '独立复核 G3：每条 AC 至少一个 active 用例；所有 active 用例有新鲜 结果；失败全部转为 ISS 或 CHG；无 stale 未处理；证据路径真实。
+
+      '
+    causes:
+    - id: coverage-gap
+      when: 存在 AC 无 active 用例
+      target: plan-cases
+    - id: stale-result
+      when: 用例结果与当前 revision/commit 不一致
+      target: collect
+    - id: open-failure
+      when: 仍有未分类或未建单的失败
+      target: triage
+  depends_on:
+  - plan-cases
+  - api
+  - ui
+  - collect
+  - triage
+- id: finalize
+  do: '【sw-verify/finalize】记录 G3 并链接失败单
+
+
+    本节点只做记录。读取 gate 检查写入的
+
+    knowledge/pipeline/runs/{instance_id}.gate.yaml（完整门禁）或 knowledge/pipeline/runs/{instance_id}.G3.*.gate.yaml（按 --only 分开的检查类），把 G3 汇总进
+
+    runs/{instance_id}.yaml 的 gate_results。
+
+    PASS 且无未 verified 的 CHG 时，把 requirement.status 置为
+
+    release_ready；否则保持 in_test 并列出未决项。同时把失败 Issue/CHG
+
+    链接回需求；FAIL 时说明缺口（正常情况下 gate 会把工作退回 triage，
+
+    本节点不执行）。
+
+    返回 YAML：status、gate、failures[]、next_action。
+
+
+    运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。'
+  depends_on:
+  - gate
+  output: knowledge/pipeline/runs/{instance_id}.yaml

@@ -121,7 +121,7 @@ Each executed case is recorded back to the case registry, not only to this
 report:
 
 ```bash
-trace.py record-run --case TC-REQ-20261213-001-L3-001 \
+closed_loop trace record-run --case TC-REQ-20261213-001-L3-001 \
   --result pass --evidence knowledge/requirements/REQ-20261213-001/test-artifacts/e2e/output/
 ```
 

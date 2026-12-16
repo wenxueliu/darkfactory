@@ -73,17 +73,25 @@ Skip any step = lying, not verifying
 
 ## Harness-Specific Verification
 
-### Task Completion (stage-bridge)
+### Task Completion (in-repo)
+
+The stage-bridge helper scripts referenced by older versions of this skill
+(control check, context read, step log, task completion) are not shipped in
+this repo. They belong to an external deployment and must not be assumed.
+Verify with commands that exist:
 
 ```bash
-# Before claiming task DONE, verify:
-python scripts/check_control.py           # No ABORT signal
-python scripts/read_context.py            # Context is updated
-python scripts/log_step.py --step verify  # Log the verification step
-git diff --stat                           # Show what was changed
-# THEN:
-python scripts/complete_task.py           # Mark task DONE (only after verification)
+git diff --stat                          # What actually changed
+git status --porcelain                   # Worktree cleanliness
+python -m pytest -q                      # Fresh test evidence (0 failures)
 ```
+
+Then load the owning skills and run their checks: `sw-traceability` (its
+`check` command for the requirement), `sw-issue-manager` (its `check` command),
+and `works` (its `check` command). Never copy another skill's script by path —
+the installed layout differs per platform. If a stage-bridge deployment is
+present, its completion command is an *additional* step, never a substitute for
+the evidence above.
 
 ### Worktree Controller Status Report
 
@@ -169,7 +177,7 @@ STOP. Identify the verification command. Run it. THEN make the claim.
 **Task DONE:**
 ```
 ✅ All 3 reviews written to disk and checked → pytest: 0 failures → git status: clean
-   → complete_task.py executed → "Task build-api marked DONE in Consul KV"
+   → sw-traceability check + sw-issue-manager check pass → "Task marked DONE"
 ❌ "Reviews done, tests passing" (without checking review files or running tests)
 ```
 
@@ -199,9 +207,10 @@ STOP. Identify the verification command. Run it. THEN make the claim.
 - Before advancing to the next phase, verify current phase gates
 - Before declaring delivery ready, run the delivery acceptance checklist
 
-**With stage-bridge:**
-- Before calling `complete_task.py`, run verification commands
-- Before calling `feedback_resolve.py`, verify the fix actually resolves the feedback
+**With an external stage-bridge (optional):**
+- If the deployment defines its own completion/feedback commands, run this
+  skill's verification first; the bridge call is never the evidence itself
+- Do not reference bridge scripts that are absent from the workspace
 
 ## On Activation
 

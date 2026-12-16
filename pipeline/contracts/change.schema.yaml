@@ -1,0 +1,229 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://blacklight-factory.dev/schemas/change.schema.yaml
+title: ChangeRequest（变更请求）
+description: >
+  权威文件：knowledge/changes/{CHG}.yaml。需求不清楚、范围变化、设计缺陷、
+  测试暴露需求缺口，都必须先落 CHG，再改文档、任务和用例。
+type: object
+required:
+  - schema_version
+  - id
+  - requirement_id
+  - type
+  - status
+  - detected_in
+  - summary
+  - ownership
+  - workload
+  - affected
+  - dispositions
+  - created_at
+  - updated_at
+properties:
+  schema_version:
+    type: integer
+    const: 1
+  id:
+    type: string
+    pattern: '^CHG-[0-9]{8}-[0-9]{3}$'
+  requirement_id:
+    type: string
+    pattern: '^REQ-[0-9]{8}-[0-9]{3}$'
+  type:
+    type: string
+    enum:
+      - clarification
+      - scope_change
+      - design_change
+      - requirement_gap
+      - defect_gap
+      - environment
+  status:
+    type: string
+    enum: [proposed, approved, applying, applied, verified, rejected, withdrawn]
+  revision_before:
+    type: integer
+    minimum: 1
+  revision_after:
+    type: [integer, "null"]
+    minimum: 1
+  detected_in:
+    type: string
+    enum: [T1_design, T2_develop, T3_verify, T4_fix, T5_release, T6_change, manual]
+  detected_by:
+    $ref: "./common.schema.yaml#/$defs/actor"
+  summary:
+    type: string
+    minLength: 1
+  background:
+    type: string
+  evidence:
+    type: array
+    items:
+      $ref: "./common.schema.yaml#/$defs/evidence"
+  questions:
+    type: array
+    items:
+      type: object
+      required: [id, text, status]
+      properties:
+        id:
+          type: string
+          pattern: '^Q-[0-9]+$'
+        text:
+          type: string
+        status:
+          type: string
+          enum: [open, answered, accepted_risk, withdrawn]
+        answer:
+          type: [string, "null"]
+      additionalProperties: true
+  proposed_resolution:
+    type: string
+  decision:
+    type: string
+  ownership:
+    $ref: "./common.schema.yaml#/$defs/ownership"
+  workload:
+    $ref: "./common.schema.yaml#/$defs/workload"
+  affected:
+    type: object
+    properties:
+      acs:
+        type: array
+        items:
+          type: string
+          pattern: '^AC-[0-9]+$'
+      designs:
+        type: array
+        items:
+          type: string
+      tasks:
+        type: array
+        items:
+          type: string
+          pattern: '^TASK-REQ-[0-9]{8}-[0-9]{3}-[0-9]{3}$'
+      cases:
+        type: array
+        items:
+          type: string
+          pattern: '^TC-REQ-[0-9]{8}-[0-9]{3}-(L1|L2|L3)-[0-9]{3}$'
+      issues:
+        type: array
+        items:
+          type: string
+          pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+      services:
+        type: array
+        items:
+          type: string
+    additionalProperties: true
+  new_acs:
+    type: array
+    description: 本次变更新增的 AC；apply-change 会 append 到 requirement.acs。
+    items:
+      type: object
+      required: [id, text, priority, layers]
+      properties:
+        id:
+          type: string
+          pattern: '^AC-[0-9]+$'
+        text:
+          type: string
+          minLength: 1
+        priority:
+          type: string
+          enum: [P0, P1, P2, P3]
+        layers:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [L1_UT, L2_API, L3_UI]
+      additionalProperties: false
+  retired_acs:
+    type: array
+    description: 本次变更删除的 AC；apply-change 只置 retired，不物理删除。
+    items:
+      type: string
+      pattern: '^AC-[0-9]+$'
+  dispositions:
+    type: array
+    description: >
+      每个受影响实体可有多条有序处置；幂等键是
+      (change_id, entity_type, entity_id, sequence)。
+    items:
+      type: object
+      required: [entity_type, entity_id, action, status]
+      properties:
+        entity_type:
+          type: string
+          enum: [task, case, issue, design, requirement, run]
+        entity_id:
+          type: string
+        action:
+          type: string
+          enum: [freeze, pause, invalidate, refresh, supersede, cancel, retire, reopen, noop]
+        sequence:
+          type: integer
+          minimum: 1
+          description: 同一实体的执行顺序；默认按数组顺序。
+        status:
+          type: string
+          enum: [pending, in_progress, done, failed]
+        reason:
+          type: string
+        successor_id:
+          type: [string, "null"]
+        applied_at:
+          type: [string, "null"]
+          format: date-time
+      additionalProperties: false
+  approvals:
+    type: array
+    items:
+      type: object
+      required: [by, decision, at]
+      properties:
+        by:
+          type: string
+        decision:
+          type: string
+          enum: [approved, rejected]
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
+      additionalProperties: false
+  applied_instances:
+    type: array
+    items:
+      type: string
+      pattern: '^INST-(DESIGN|DEV|VERIFY|FIX|RELEASE|CHANGE)-[0-9]{8}-[0-9]{3}$'
+  verified_at:
+    type: [string, "null"]
+    format: date-time
+  created_at:
+    type: string
+    format: date-time
+  updated_at:
+    type: string
+    format: date-time
+allOf:
+  - if:
+      properties:
+        status:
+          const: approved
+    then:
+      required: [approvals]
+      properties:
+        approvals:
+          minItems: 1
+  - if:
+      properties:
+        status:
+          const: verified
+    then:
+      required: [verified_at, revision_after]
+additionalProperties: true

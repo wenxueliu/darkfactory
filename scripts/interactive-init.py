@@ -22,7 +22,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import package as package_cli  # noqa: E402  (path is configured above)
 
 
-PLATFORMS = {"claude", "codex", "opencode"}
+PLATFORMS = {"claude", "codex", "opencode", "dsh"}
 DOMAINS = {"general", "fintech", "ecommerce", "internal-tools"}
 
 
@@ -73,12 +73,12 @@ def collect_answers(args: argparse.Namespace) -> dict[str, str | bool | None]:
     platform_default = args.platform or "all"
     while True:
         platform = ask(
-            "启用平台（all 或 claude,codex,opencode）",
+            "启用平台（all 或 claude,codex,opencode,dsh）",
             platform_default,
         )
         if valid_platforms(platform):
             break
-        print("平台必须是 all，或由 claude/codex/opencode 组成的逗号分隔列表。")
+        print("平台必须是 all，或由 claude/codex/opencode/dsh 组成的逗号分隔列表。")
 
     domain = ask("业务域", args.business_domain or "general", DOMAINS)
     language = ask("Agent 通信语言", args.language or "Chinese")
@@ -122,7 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target", help="预填项目目标目录")
     parser.add_argument("--source", help="预填安装包、包仓库或远程 Git 仓库")
     parser.add_argument("--version", help="预填包版本")
-    parser.add_argument("--platform", help="预填平台：all、claude、codex、opencode")
+    parser.add_argument("--platform", help="预填平台：all、claude、codex、opencode、dsh")
     parser.add_argument("--business-domain", choices=sorted(DOMAINS))
     parser.add_argument("--language")
     parser.add_argument("--user-name")
@@ -131,6 +131,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--worktree-base")
     parser.add_argument("--minimal", action="store_true")
     parser.add_argument("--yes", action="store_true", help="跳过最终确认")
+    parser.add_argument(
+        "--no-knowledge-base",
+        action="store_true",
+        help="跳过 graph-wiki 安装与 knowledge/base 知识库创建",
+    )
     return parser
 
 
@@ -163,6 +168,8 @@ def main(argv: list[str] | None = None) -> int:
                 command.extend(["--version", str(answers["version"])])
         if answers["minimal"]:
             command.append("--minimal")
+        if args.no_knowledge_base:
+            command.append("--no-knowledge-base")
         return package_cli.main(command)
     except (RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

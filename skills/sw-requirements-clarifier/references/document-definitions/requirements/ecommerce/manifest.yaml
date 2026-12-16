@@ -5,3 +5,22 @@ version: "1.0"
 
 resources:
   template: template.md
+
+evidence_slots:
+  - problem_statement
+  - scope
+  - user_stories
+  - user_journey
+  - payment_settlement
+  - inventory_order_state
+  - acceptance_criteria
+  - ab_test_plan
+  - non_functional_requirements
+  - constraints
+  - risks_assumptions
+  - value_assessment
+  - status_history
+  - downstream_references
+
+rule_packs:
+  - requirements.functional@1

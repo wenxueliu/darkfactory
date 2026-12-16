@@ -8,7 +8,7 @@
 
 ### G1: 完整性检查
 
-- [ ] 所有必填章节完整（设计概述、用户旅程设计、页面设计（如涉及 UI）、技术决策、架构设计、API/接口设计、状态管理、错误处理、安全设计、测试设计（三层验收循环））
+- [ ] 所有必填章节完整（设计概述、用户旅程设计、页面设计（如涉及 UI）、技术决策、架构设计、API/接口设计、状态管理、错误处理、安全设计、性能设计、测试设计（三层验收循环））
 - [ ] 用户旅程覆盖完整 happy path，每个步骤标注对应 AC 编号（如标注 N/A，需检查是否确实无用户交互）
 - [ ] 页面设计（如涉及 UI）至少有: 页面清单 + 每页组件清单 + 交互细节表
 - [ ] Stage 1 输出: 特性设计文档完整 (`knowledge/designs/{id}/feature-design.md`)
@@ -22,8 +22,8 @@
 - [ ] API 测试 JSON 文件已生成: `knowledge/designs/{requirement_id}/services/{service_id}/tests/collection.json` × N
 - [ ] E2E 测试设计: 按 `e2e/default` 定义包模板中的场景启用矩阵覆盖
 - [ ] 追溯由脚本生成: `knowledge/requirements/{id}/traceability.yaml` 新鲜（源哈希匹配），每个 AC 至少被一层用例覆盖，空缺有理由
-- [ ] L3 用例已写入结构化 `e2e-cases.yaml` 并通过 `trace.py validate`（设计文档表格只是人读摘要）
-- [ ] 禁止手写追溯矩阵；门禁只认 `trace.py` 的输出
+- [ ] L3 用例已写入结构化 `e2e-cases.yaml` 并通过 `closed_loop trace validate`（设计文档表格只是人读摘要）
+- [ ] 禁止手写追溯矩阵；门禁只认 `closed_loop trace` 的输出
 - [ ] 每个技术决策有被拒绝的替代方案和拒绝理由
 - [ ] API 端点定义了请求/响应 schema 和错误码
 - [ ] 状态机覆盖了所有合法转换和非法转换的防护
@@ -47,6 +47,7 @@
 - [ ] 安全设计表至少覆盖：认证、授权、输入校验、数据保护
 - [ ] 每个 API 端点标注了授权要求
 - [ ] 敏感数据（PII、凭证、支付）的处理方式已明确
+- [ ] 安全/功能/性能设计规则由 `design.security@1`、`design.functional@1`、`design.performance@1` 评估；检查结果与证据按 Rule Pack 规则 ID 记录
 
 ### G4: 知识沉淀检查
 

@@ -1,0 +1,193 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://blacklight-factory.dev/schemas/issue.schema.yaml
+title: Issue（缺陷）
+description: >
+  权威文件：knowledge/issues/{ISS}/issue.yaml。沿用 sw-issue-manager 的
+  状态机与字段；新增 ownership、workload、instance_ids、links，以及
+  fix.task_id / fix.instance_id。
+type: object
+required:
+  - schema_version
+  - id
+  - title
+  - status
+  - severity
+  - source
+  - requirement_id
+  - service_id
+  - ownership
+  - workload
+  - created_at
+  - updated_at
+properties:
+  schema_version:
+    type: integer
+    const: 1
+  id:
+    type: string
+    pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+  title:
+    type: string
+    minLength: 1
+  summary:
+    type: string
+  status:
+    type: string
+    enum:
+      - reported
+      - triaged
+      - rca_confirmed
+      - fix_verified
+      - guard_bound
+      - closed
+      - duplicate
+      - wontfix
+      - deferred
+  severity:
+    type: string
+    enum: [P0, P1, P2, P3]
+  source:
+    type: string
+    enum: [iteration-test, production, review, monitoring, user-report, design]
+  requirement_id:
+    type: string
+    pattern: '^REQ-[0-9]{8}-[0-9]{3}$'
+  ac_ids:
+    type: array
+    items:
+      type: string
+      pattern: '^AC-[0-9]+$'
+  service_id:
+    type: string
+    minLength: 1
+  component:
+    type: string
+  escaped_from:
+    type: string
+    enum: [unknown, none, design, L1_UT, L2_API, L3_UI]
+  root_cause_class:
+    type: string
+  fingerprint:
+    type: string
+  detected_by:
+    type: object
+    properties:
+      case_id:
+        type: [string, "null"]
+      evidence:
+        type: array
+        items:
+          type: string
+      instance_id:
+        type: [string, "null"]
+    additionalProperties: true
+  expected:
+    type: string
+  actual:
+    type: string
+  ownership:
+    $ref: "./common.schema.yaml#/$defs/ownership"
+  workload:
+    $ref: "./common.schema.yaml#/$defs/workload"
+  rca:
+    type: object
+    properties:
+      summary:
+        type: string
+      evidence:
+        type: string
+      confirmed_at:
+        type: string
+        format: date-time
+    additionalProperties: true
+  fix:
+    type: object
+    properties:
+      commit:
+        type: string
+      summary:
+        type: string
+      evidence:
+        type: string
+      verified_at:
+        type: string
+        format: date-time
+      task_id:
+        type: [string, "null"]
+      issue_trailer:
+        type: [string, "null"]
+        description: 修复 commit 的 Issue trailer；与 task trailer 二选一或并存。
+      instance_id:
+        type: [string, "null"]
+    additionalProperties: true
+  guards:
+    type: array
+    items:
+      type: string
+      pattern: '^TC-REQ-[0-9]{8}-[0-9]{3}-(L1|L2|L3)-[0-9]{3}$'
+  guard_proof:
+    type: object
+    properties:
+      fails_before:
+        type: string
+      passes_after:
+        type: string
+      recorded_at:
+        type: string
+        format: date-time
+    additionalProperties: true
+  duplicate_of:
+    type: [string, "null"]
+    pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+  recurrence_of:
+    type: [string, "null"]
+    pattern: '^ISS-[0-9]{8}-[0-9]{3}$'
+  knowledge_entry:
+    type: [string, "null"]
+  approval:
+    type: object
+    properties:
+      by:
+        type: string
+      reason:
+        type: string
+      at:
+        type: string
+        format: date-time
+    additionalProperties: true
+  instance_ids:
+    type: array
+    items:
+      type: string
+  links:
+    type: object
+    properties:
+      change_id:
+        type: [string, "null"]
+      release_id:
+        type: [string, "null"]
+      related_issues:
+        type: array
+        items:
+          type: string
+    additionalProperties: false
+  created_at:
+    type: string
+    format: date-time
+  updated_at:
+    type: string
+    format: date-time
+  closed_at:
+    type: [string, "null"]
+    format: date-time
+allOf:
+  - if:
+      properties:
+        status:
+          const: closed
+    then:
+      required: [guards, guard_proof, fix, knowledge_entry]
+      properties:
+        guards:
+          minItems: 1
+additionalProperties: true

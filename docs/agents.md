@@ -92,7 +92,7 @@
 | Agent | Role | Trigger |
 |-------|------|---------|
 | `sw-setup` | Module installer — configures directories and memory structure | setup, 安装配置 |
-| `sw-change-propagator` | Requirement change manager — classifies small/partial/large changes and versions current/downstream phases | requirement change, 需求变更, 局部调整, impact analysis |
+| `sw-change-propagator` | CHG change manager — creates change requests, computes affected closure and dispositions, validates and records approval | requirement change, 需求变更, CHG, 影响分析, dispositions |
 | `sw-knowledge-agent` | Knowledge base manager — query (knowledge-query.md), update (knowledge-update.md), index, service discovery. KB health checks, staleness detection, freshness decay. (REVIVED: was collapsed into controller) | knowledge query, 知识库, KB管理 |
 | `sw-systematic-debugging` | Systematic debugging — root cause before fixes | debugging, 调试 |
 | `sw-verification-before-completion` | Pre-completion verification gate | verification, 验证 |
@@ -122,7 +122,7 @@
 ## 需求端到端流程 (E2E Requirements Flow)
 
 一个需求从提出到交付，经过需求澄清、设计、可选执行计划、任务拆分、执行、合并、测试和交付等阶段；需求发生变化时，由
-`sw-change-propagator` 负责版本传播和下游重生成。
+`sw-change-propagator` 负责创建和评估 CHG、计算影响闭包；批准后由控制器应用并验证受影响阶段。
 
 > **统一原则：** 先按受影响服务数量路由设计，再按执行复杂度决定是否需要战略执行计划。单服务直接进入 `sw-service-designer`；跨服务走 `sw-feature-designer` → `sw-service-designer` × N → `sw-e2e-designer`。设计门禁通过后，复杂/多步骤工作才进入 `sw-strategic-planner`；规划层不替代设计。
 
@@ -289,17 +289,17 @@
 
 ### 需求变更路由
 
-变更处理遵循“最早受影响阶段”原则：
+需求变更统一走 CHG（Change Request）：
 
 ```text
-small   → 当前步骤
-partial → 当前阶段及所有后续阶段
-large   → 新需求，从 ideation 开始
+sw-change-propagator → 创建 CHG，计算受影响 AC/用例/任务/Issue 闭包与 dispositions
+人工审批             → 记录批准或拒绝
+control apply-change → 应用 revision、任务与用例处置
+受影响阶段复跑       → control verify-change 关闭并清除 change_open
 ```
 
-`sw-change-propagator` 先生成 `change-propagation.yaml` 和阶段 delta，获得
-确认后才更新 `requirements-tracker.yaml`。被影响的已完成阶段会进入
-`change_requested`，旧产物通过 `superseded_by` 保留为历史证据。
+新用户结果或应独立发布的范围变化应新建需求，不要用一条 CHG 承载无关结果。
+完成的任务保持冻结，用 successor task 承接增量；用例 retire 而不删除。
 
 ### 水平支撑 (贯穿全流程)
 

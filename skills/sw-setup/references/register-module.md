@@ -1,44 +1,72 @@
 # RegisterModule: 注册模块能力
 
-## What Success Looks Like
+This reference describes how a Harness installation becomes discoverable. There
+is no BMAD `module-help.csv` and no separate help registry in this repo — those
+were removed with the BMAD scaffold. Do not create or append to
+`_context/module-help.csv`.
 
-All 黑灯工厂 skills are registered in the module help system and accessible.
+## What "registered" means
 
-## Your Approach
+A skill is registered when the selected platform root contains its directory
+with a valid `SKILL.md`:
 
-### Skills to Register
+| Platform | Root |
+|---|---|
+| Claude Code | `.claude/skills/<name>/SKILL.md` (or user `~/.claude/skills/`) |
+| Codex | `.agents/skills/<name>/SKILL.md` (or user `~/.agents/skills/`) |
+| DSH | `.agents/skills/<name>/SKILL.md` (shared with Codex; user `~/.agents/skills/`) |
+| OpenCode | `.opencode/skills/<name>/SKILL.md` via the plugin |
 
-| Skill | Display Name | Code |
-|-------|--------------|------|
-| sw-controller | 黑灯工厂总控 | HW-CTLR |
-| sw-worktree-controller | Worktree控制 | HW-WT |
-| sw-tdd-agent | TDD执行 | HW-TDD |
-| sw-reviewer-security | 安全审核 | HW-REV-SEC |
-| sw-reviewer-logic | 逻辑审核 | HW-REV-LOG |
-| sw-reviewer-performance | 性能审核 | HW-REV-PERF |
-| sw-knowledge-agent | 知识库 | HW-KB |
-| sw-setup | 模块安装 | HW-SETUP |
+The authoritative install record is `{project-root}/.harness/installation.json`:
 
-### Registration Entry Format
-
-```csv
-module,skill,display-name,menu-code,description,action,args,phase,after,before,required,output-location,outputs
-黑灯工厂,sw-controller,黑灯工厂总控,HW-CTLR,协调完整研发流程,,anytime,,,false,,
-...
+```json
+{
+  "package": "harness-multiagents",
+  "version": "2.0.0",
+  "scope": "project",
+  "platforms": ["claude", "dsh"],
+  "installed_at": "2026-01-01T00:00:00+00:00"
+}
 ```
 
-### Write to module-help.csv
+## Verify
 
-Append entries to `{project-root}/_context/module-help.csv`
+Run these checks and report their literal results; do not claim success from
+directory existence alone:
 
-## Verification
+1. Count installed skills per platform root and compare against
+   `ls -d skills/*/ | wc -l` in the source checkout (currently 49).
+2. Confirm the entrypoint skills exist: `sw-controller`, `sw-tdd-agent`,
+   `sw-reviewer-logic`, `sw-worktree-controller`.
+3. Confirm every installed `SKILL.md` has frontmatter with a kebab-case `name`
+   and a non-empty `description`.
+4. Confirm `.harness/installation.json` lists exactly the platforms requested.
 
-| Check | Expected |
-|-------|----------|
-| All skills registered | true |
-| Menu codes unique | true |
-| Help accessible | true |
+```bash
+python - <<'PY'
+import json, pathlib, yaml
+root = pathlib.Path("{project-root}")
+record = json.loads((root / ".harness/installation.json").read_text())
+print(record["platforms"])
+for skill in sorted((root / ".agents/skills").glob("*/SKILL.md")):
+    text = skill.read_text(encoding="utf-8")
+    front = yaml.safe_load(text.split("---", 2)[1])
+    assert front["name"] == skill.parent.name, skill
+    assert front["description"], skill
+print("ok")
+PY
+```
+
+## Failure modes
+
+| Symptom | Cause | Action |
+|---|---|---|
+| Root exists, catalog empty | Nested layout (`skills/<group>/<name>/SKILL.md`) | Flatten to `<name>/SKILL.md` |
+| One skill missing | Invalid frontmatter, non-kebab-case name | Fix the frontmatter; DSH/Codex silently ignore it |
+| Platform listed but root absent | Wrong `--platform` value | Re-run `install.py` or `package.py install` for that platform |
+| Hooks expected but absent | DSH/OpenCode have no hook-file mechanism | Rules come from `AGENTS.md`; report `SKIPPED` |
 
 ## Output
 
-Report registered skills count and any errors.
+Report the registered skill count per platform, the installation record, and any
+capability reported as `SKIPPED`.

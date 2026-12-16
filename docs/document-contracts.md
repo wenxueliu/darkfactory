@@ -14,17 +14,18 @@ Skill 内置：skills/<owner-skill>/references/document-definitions/
 
 ## 安装位置
 
-机器层 `document_contracts` 以 pip 包 `harness-document-contracts` 安装到执行安装命令的 Python 环境，不会写入工作区目录。安装完成后：
+机器层以 pip 包安装到执行安装命令的 Python 环境，不会写入工作区目录。安装完成后：
 
-- `python3 -m document_contracts resolve|validate ...` 直接可用。
-- hooks 用同一解释器 `import document_contracts`；hooks 命令使用 `python3`，因此安装时运行 `python3 package.py ...` 的那个解释器必须与之后 hooks 使用的 `python3` 一致。
+- `harness-document-contracts` 提供 `document_contracts`：`python3 -m document_contracts resolve|validate ...`。
+- `harness-closed-loop` 提供闭环框架 `closed_loop`：`python3 -m closed_loop ...`（trace、issue、流程、规则等）。
+- hooks 用同一解释器 `import document_contracts`；skills 用同一解释器执行 `python3 -m closed_loop`。安装时运行 `python3 package.py ...` 的解释器必须与之后使用的 `python3` 一致。
 - 运行时依赖 `PyYAML>=6.0` 会在安装前检查，缺失时自动安装。
 
 系统 Python 受 PEP 668（externally managed）限制时，安装会失败并给出提示：使用虚拟环境，或显式传 `--break-system-packages`。
 
 ```bash
 python3 package.py init --target <dir> --break-system-packages
-python3 -m pip uninstall harness-document-contracts   # 卸载
+python3 -m pip uninstall harness-document-contracts harness-closed-loop   # 卸载
 ```
 
 旧版本安装曾在工作区根目录留下 `document_contracts/` 文件夹；升级后可安全删除，不影响 pip 安装的版本。
@@ -86,6 +87,95 @@ resources:
 ```
 
 自定义资源已声明但文件不存在时，解析器会失败，不会静默回退到内置资源。
+
+## Profile 扩展字段
+
+文档定义同时可作为闭环框架的 **Artifact Profile**。在 manifest 中可选声明：
+
+```yaml
+rule_packs:
+  - design.security@1
+  - design.functional@1
+  - design.performance@1
+evidence_slots:
+  - security_design
+  - performance_design
+```
+
+- `rule_packs`：该制品必须评估的规则包引用（`id@version`）。分层解析时按优先级合并；高层声明同名规则包的其他版本时，以高层版本为准。
+- `evidence_slots`：Profile 暴露给规则和检查器的规范模型证据位；各层并集继承。规则包要求的证据位必须被 Profile 声明，否则 `closed_loop validate-profile` 报 `unknown_evidence_slot`。
+- 字段在 `DocumentDefinition` 上以元组暴露；未声明的旧定义保持空元组，行为不变。
+- 规则包与证据位的兼容校验由 `python3 -m closed_loop validate-profile` 完成，模板/validator/gate 的分层解析仍由本包负责。
+
+### 内置 Rule Pack 与检查契约
+
+框架内置规则包与检查契约位于 `closed_loop/builtin/`：
+
+- `rules/design.yaml`：`design.security@1`、`design.functional@1`、`design.performance@1`；
+- `rules/feature.yaml`：`feature.functional@1`；
+- `rules/e2e.yaml`：`e2e.functional@1`、`e2e.performance@1`；
+- `rules/requirements.yaml`：`requirements.functional@1`；
+- `checks.yaml`：`check.evidence@1`、`check.design.*@1`、`check.feature.functional@1`、
+  `check.e2e.functional@1`、`check.e2e.performance@1`、`check.requirements.functional@1`。
+
+Profile 选择对应文档类型的规则包：
+
+| 文档类型 | 默认 Profile 的规则包 |
+|---|---|
+| `requirements`（各业务变体） | `requirements.functional@1` |
+| `feature-design` | `feature.functional@1` |
+| `service-design`（版本 1.1） | `design.functional@1`、`design.security@1`、`design.performance@1` |
+| `e2e` | `e2e.functional@1`、`e2e.performance@1` |
+
+`service-design` 的 Profile（版本 1.1）同时声明了稳定的 section 证据位：
+
+```yaml
+evidence_slots: [technical_decisions, architecture_design, api_design,
+                 state_management, error_handling, security_design,
+                 performance_design, unit_test_design, api_test_design]
+```
+
+Profile 校验会自动加载内置规则包和检查契约；项目/用户规则用 `--rules` 追加，同名 `id@version` 可覆盖内置定义。Markdown 证据由稳定 `section-id` 提取，不解析标题或版式：
+
+```bash
+python3 -m closed_loop validate-profile \
+  --document-type service-design --variant backend \
+  --root skill=./skills/sw-service-designer/references/document-definitions
+
+python3 -m closed_loop extract --document ./knowledge/designs/REQ-.../services/svc/design.md
+
+python3 -m closed_loop evaluate-rules --include-builtin \
+  --artifact-type service-design \
+  --document ./knowledge/designs/REQ-.../services/svc/design.md \
+  --findings findings.yaml
+```
+
+`evaluate-rules` 缺 findings 时，引用语义检查契约的规则会保持 `unverified` 并使门禁失败；`check.evidence@1` 由框架直接求值。
+
+### 检查契约适配器
+
+检查契约到实现的绑定与能力绑定分开：
+
+```yaml
+check_bindings:
+  - contract: check.design.security@1
+    adapter:
+      type: command
+      command: [python3, scripts/review-security.py]
+```
+
+```bash
+python3 -m closed_loop evaluate-rules --include-builtin \
+  --artifact-type service-design \
+  --document design.md \
+  --check-bindings check-bindings.yaml --json
+```
+
+本地运行器执行 `command`/`script` 适配器；`skill`/`model`/`human` 由对应引擎适配器执行。
+适配器失败、超时或输出格式错误时，会为相关规则生成失败 finding，而不是让规则静默通过。检查器返回
+`{"findings": [{"rule_id": ..., "status": "pass|fail", ...}]}`；同一契约一次接收该契约需要的全部规则，但必须逐规则返回结论。
+
+模板相关的结构检查仍在 `validator.yaml` / `gate.yaml`；领域规则（安全、功能、性能等）由 Rule Pack 承载，见 [closed-loop-framework.md](closed-loop-framework.md)。
 
 ## 配置用户级上下文
 

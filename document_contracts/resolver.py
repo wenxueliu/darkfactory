@@ -81,7 +81,57 @@ class DefinitionResolver:
             version=version,
             resources=resources,
             candidates=tuple(candidate.manifest_path for candidate in candidates),
+            rule_packs=self._merged_strings(candidates, "rule_packs"),
+            evidence_slots=self._merged_strings(candidates, "evidence_slots"),
         )
+
+    @staticmethod
+    def _merged_strings(candidates: Iterable[_Candidate], key: str) -> tuple[str, ...]:
+        """Merge a string list across layers, highest precedence first.
+
+        Within one root, an exact variant's declaration replaces the default
+        variant's declaration for that field (the variant is not polluted by
+        sections it does not define). Different roots are combined: a higher
+        layer can override a lower rule pack by id, while evidence slots are
+        unioned. Duplicate identical entries collapse.
+        """
+        grouped: dict[tuple[str, str], list[_Candidate]] = {}
+        for candidate in candidates:
+            identity = (candidate.root.scope, str(candidate.root.path))
+            grouped.setdefault(identity, []).append(candidate)
+
+        values: list[str] = []
+        seen: set[str] = set()
+        pack_identities: dict[str, str] = {}
+        for group in grouped.values():
+            selected: list[str] | None = None
+            for candidate in group:
+                raw = candidate.manifest.get(key)
+                if raw is None:
+                    continue
+                if not isinstance(raw, list) or any(
+                    not isinstance(item, str) or not item.strip() for item in raw
+                ):
+                    raise InvalidManifestError(
+                        f"Manifest {candidate.manifest_path} requires {key} "
+                        "to be a list of non-empty strings"
+                    )
+                selected = raw
+                break
+            if selected is None:
+                continue
+            for item in selected:
+                value = item.strip()
+                if value in seen:
+                    continue
+                if key == "rule_packs":
+                    pack_id = value.split("@", 1)[0]
+                    if pack_id in pack_identities:
+                        continue
+                    pack_identities[pack_id] = value
+                seen.add(value)
+                values.append(value)
+        return tuple(values)
 
     def _candidates(self, document_type: str, variant: str) -> list[_Candidate]:
         candidates: list[_Candidate] = []

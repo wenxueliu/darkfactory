@@ -1,24 +1,20 @@
-# 全局状态
+# knowledge/pipeline/global-state.yaml
+# Created by `package.py init` (minimal) and updated by sw-controller.
+# Keep this file valid YAML at all times; downstream gates parse it.
+version: "1.0.0"
+phase: ideation          # ideation | design | decomposition | execution | merge | test | delivery
+wave: 0
+started_at: ""
+last_updated: ""
 
-## 当前阶段
+summary:
+  total_tasks: 0
+  completed: 0
+  running: 0
+  pending: 0
+  blocked: 0
+  overall_progress: "0%"
 
-```
-ideation → design → decomposition → execution → merge → test → delivery
-```
-
-**当前阶段**: ideation
-
-## 进度
-
-- 任务总数: 0
-- 已完成: 0
-- 进行中: 0
-- 阻塞: 0
-
-## 活跃阻塞
-
-# 无
-
-## 最后更新
-
-YYYY-MM-DD
+waves: []
+active_blockers: []
+stage_history: []

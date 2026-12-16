@@ -4,11 +4,11 @@ description: "黑灯工厂需求-用例追溯 Agent。Use when registering test 
 metadata:
   version: "1.0.0"
   external_dependencies:
-    - name: trace.py
-      version: "1.0.0"
+    - name: closed_loop
+      version: "0.1.0"
       type: TOOL
       required: true
-      purpose: validate case shards, derive traceability reports, and evaluate gates
+      purpose: validate case shards, record runs, derive traceability reports, and evaluate gates
     - name: PyYAML
       version: ">=6.0"
       type: LIBRARY
@@ -90,12 +90,12 @@ makes `ac_coverage` fail rather than guessing.
 
 ## External Dependency Metadata
 
-`trace.py` and PyYAML are required. Optional Skills must be recorded as
+`closed_loop trace` and PyYAML are required. Optional Skills must be recorded as
 `USED`, `SKIPPED`, or `NOT_REQUESTED` with reason, impact, and fallback.
 
 Fallbacks:
 
-- `trace.py` missing or PyYAML unavailable → `BLOCKED`; do not hand-write the
+- `closed_loop trace` missing or PyYAML unavailable → `BLOCKED`; do not hand-write the
   derived reports;
 - `sw-tdd-agent` unavailable → L1/L2 shards may already exist; validate and
   gate them, but do not invent execution results;
@@ -113,20 +113,20 @@ and derived report targets. Report the effective paths.
 
 ### Step 1: Validate the case sources
 
-Run `python trace.py validate --project-root {project_root} [--requirement {id}]`.
+Run `python3 -m closed_loop trace validate --project-root {project_root} [--requirement {id}]`.
 Every error is blocking: fix the shard or the E2E document before deriving.
 Warnings (unknown guard ids, orphan ACs) are carried into the report.
 
 ### Step 2: Derive coverage
 
-Run `python trace.py derive --requirement {id} [--update-tracker]`.
+Run `python3 -m closed_loop trace derive --requirement {id} [--update-tracker]`.
 This writes `knowledge/test-cases/index.yaml`, the requirement's
 `traceability.yaml`, and `traceability.md`. Read the summary back; never
 recompute coverage by hand.
 
 ### Step 3: Gate
 
-Run `python trace.py check --requirement {id} --max-age-days {n} [--update-tracker]`.
+Run `python3 -m closed_loop trace check --requirement {id} --max-age-days {n} [--update-tracker]`.
 Return `PASS` only when `gates.passed` is true and there are no validation
 errors. On `FAIL`, return the exact uncovered ACs, stale/failing cases, open
 issues, and guard gaps to the caller.
@@ -138,15 +138,15 @@ results:
 
 ```bash
 # JUnit XML (pytest/jest/JUnit/Newman JUnit reporter)
-python trace.py collect --requirement {id} --source junit \
+python3 -m closed_loop trace collect --requirement {id} --source junit \
   --path knowledge/requirements/{id}/test-artifacts/ --strict
 
 # Newman JSON report
-python trace.py collect --requirement {id} --source newman \
+python3 -m closed_loop trace collect --requirement {id} --source newman \
   --path <newman-report.json> --strict
 
 # Browser E2E results (browser-e2e-results.yaml)
-python trace.py collect --requirement {id} --source browser \
+python3 -m closed_loop trace collect --requirement {id} --source browser \
   --path knowledge/requirements/{id}/browser-e2e-results.yaml --strict
 ```
 
@@ -165,11 +165,11 @@ executor must register the case first.
 | Case schema and ID rules | `references/test-case-schema.md` |
 | Coverage/gate semantics | `references/traceability-rules.md` |
 | Path resolution and ownership | `references/path-resolution.md` + `references/path-defaults.yaml` |
-| Validation, derivation, gating | `scripts/trace.py` |
-| Result-file import (JUnit/Newman) | `scripts/trace.py collect` |
-| Minimal regression selection | `scripts/trace.py select` |
-| Cross-requirement metrics | `scripts/trace.py metrics` |
-| Orphan and guard-gap report | `scripts/trace.py orphans` |
+| Validation, derivation, gating | `python3 -m closed_loop trace` |
+| Result-file import (JUnit/Newman) | `python3 -m closed_loop trace collect` |
+| Minimal regression selection | `python3 -m closed_loop trace select` |
+| Cross-requirement metrics | `python3 -m closed_loop trace metrics` |
+| Orphan and guard-gap report | `python3 -m closed_loop trace orphans` |
 
 ## Output Contract
 

@@ -1,0 +1,172 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://blacklight-factory.dev/schemas/common.schema.yaml
+title: 黑灯工厂流水线公共定义
+description: >
+  requirement / task / case / issue / change / run / release 七类实体共享的
+  actor、ownership、workload、link、evidence、gate 定义。
+$defs:
+  actor:
+    type: object
+    description: 人、agent 或服务。agent 执行时必须带 instance_id 或 session_id。
+    required: [kind, id]
+    properties:
+      kind:
+        type: string
+        enum: [human, agent, service]
+      id:
+        type: string
+        minLength: 1
+        description: 人的账号、agent 的技能名或服务 ID。
+      name:
+        type: string
+      role:
+        type: string
+        description: 例如 requirement-owner、tech-lead、test-owner、fixer。
+      session_id:
+        type: [string, "null"]
+      instance_id:
+        type: [string, "null"]
+        description: 该 actor 执行动作时所在的流水线实例 ID。
+    additionalProperties: true
+
+  ownership:
+    type: object
+    description: >
+      创建人、责任人、执行人三权分立。责任人必须是人或明确的服务 owner，
+      不允许为空；执行人可以随阶段变化。
+    required: [creator, owner, executor]
+    properties:
+      creator:
+        $ref: "./common.schema.yaml#/$defs/actor"
+      owner:
+        $ref: "./common.schema.yaml#/$defs/actor"
+      executor:
+        $ref: "./common.schema.yaml#/$defs/actor"
+      reviewers:
+        type: array
+        items:
+          $ref: "./common.schema.yaml#/$defs/actor"
+      history:
+        type: array
+        description: 执行人变更记录，只追加不改写。
+        items:
+          type: object
+          required: [at, action, actor]
+          properties:
+            at:
+              type: string
+              format: date-time
+            action:
+              type: string
+              enum: [assigned, reassigned, released]
+            actor:
+              $ref: "./common.schema.yaml#/$defs/actor"
+            note:
+              type: string
+          additionalProperties: true
+    additionalProperties: false
+
+  workload:
+    type: object
+    description: 估算与实测。actual_hours 由执行者在完成时回写，用于事后校准。
+    required: [estimate_hours]
+    properties:
+      estimate_hours:
+        type: number
+        minimum: 0
+      estimate_confidence:
+        type: string
+        enum: [low, medium, high]
+        default: medium
+      actual_hours:
+        type: [number, "null"]
+        minimum: 0
+      lead_time_hours:
+        type: [number, "null"]
+        minimum: 0
+        description: 从 ready 到 done 的墙钟时间，含等待。
+      reopened_count:
+        type: integer
+        minimum: 0
+        default: 0
+      calibrated_multiplier:
+        type: [number, "null"]
+        minimum: 0
+        description: 事后按 service × task_type 计算出的修正倍率，只读。
+    additionalProperties: true
+
+  entity_link:
+    type: object
+    required: [entity_type, id]
+    properties:
+      entity_type:
+        type: string
+        enum: [requirement, task, case, issue, change, run, release]
+      id:
+        type: string
+        minLength: 1
+      reason:
+        type: string
+    additionalProperties: false
+
+  evidence:
+    type: object
+    required: [path]
+    properties:
+      path:
+        type: string
+        description: 相对项目根的真实文件路径；门禁会检查存在性。
+      kind:
+        type: string
+        enum: [log, junit, newman, screenshot, trace, report, commit, other]
+      note:
+        type: string
+      recorded_at:
+        type: string
+        format: date-time
+    additionalProperties: true
+
+  gate_result:
+    type: object
+    required: [gate, status]
+    properties:
+      gate:
+        type: string
+        enum: [G1, G2, G3, G4, G5, CHANGE]
+      status:
+        type: string
+        enum: [PASS, FAIL, NOT_RUN, WAIVED]
+      checked_at:
+        type: string
+        format: date-time
+      instance_id:
+        type: string
+      failures:
+        type: array
+        items:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            entity:
+              type: string
+            evidence:
+              type: string
+          additionalProperties: true
+      waived_by:
+        type: [string, "null"]
+      waiver_reason:
+        type: [string, "null"]
+    additionalProperties: true
+
+  id_patterns:
+    requirement: '^REQ-[0-9]{8}-[0-9]{3}$'
+    task: '^TASK-REQ-[0-9]{8}-[0-9]{3}-[0-9]{3}$'
+    case: '^TC-REQ-[0-9]{8}-[0-9]{3}-(L1|L2|L3)-[0-9]{3}$'
+    issue: '^ISS-[0-9]{8}-[0-9]{3}$'
+    change: '^CHG-[0-9]{8}-[0-9]{3}$'
+    instance: '^INST-(DESIGN|DEV|VERIFY|FIX|RELEASE|CHANGE)-[0-9]{8}-[0-9]{3}$'
+    release: '^REL-[0-9]{8}-[0-9]{3}$'

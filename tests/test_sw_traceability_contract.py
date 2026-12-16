@@ -1,24 +1,17 @@
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import yaml
+
+from closed_loop import traceability as trace
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "sw-traceability" / "SKILL.md"
 SCHEMA = ROOT / "skills" / "sw-traceability" / "references" / "test-case-schema.md"
 RULES = ROOT / "skills" / "sw-traceability" / "references" / "traceability-rules.md"
-SCRIPT = ROOT / "skills" / "sw-traceability" / "scripts" / "trace.py"
-
-SPEC = importlib.util.spec_from_file_location("harness_trace", SCRIPT)
-assert SPEC is not None and SPEC.loader is not None
-trace = importlib.util.module_from_spec(SPEC)
-sys.modules["harness_trace"] = trace
-SPEC.loader.exec_module(trace)
 
 
 def _workspace(tmp_path: Path) -> Path:
@@ -140,7 +133,7 @@ def test_traceability_skill_declares_contract_and_dependencies() -> None:
 
     assert frontmatter["metadata"]["version"] == "1.0.0"
     names = {item["name"] for item in frontmatter["metadata"]["external_dependencies"]}
-    assert {"trace.py", "PyYAML", "sw-issue-manager"} <= names
+    assert {"closed_loop", "PyYAML", "sw-issue-manager"} <= names
     for section in (
         "## Input Contract",
         "## External Dependency Metadata",
@@ -269,7 +262,7 @@ def test_collect_junit_maps_results_by_method(tmp_path: Path, capsys) -> None:
     payload = yaml.safe_load(capsys.readouterr().out)
     assert payload["updated"] == 1
     assert payload["failure_candidates"][0]["case_id"] == "TC-REQ-20261213-001-L1-001"
-    assert "issue.py new" in payload["failure_candidates"][0]["suggested_command"]
+    assert "python3 -m closed_loop issue new" in payload["failure_candidates"][0]["suggested_command"]
     case = yaml.safe_load(
         (project / "knowledge" / "test-cases" / "TC-REQ-20261213-001-L1-001.yaml")
         .read_text(encoding="utf-8")

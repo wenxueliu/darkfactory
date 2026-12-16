@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tarfile
+import time
 import venv
 import zipfile
 from pathlib import Path
@@ -53,11 +54,18 @@ def test_build_package_contains_manifest_and_payload(tmp_path: Path) -> None:
         names = set(archive.getnames())
     assert "harness-package.json" in names
     assert "package.py" in names
-    assert "change.py" in names
+    assert "closed_loop/changes.py" in names
     assert "document_contracts/__init__.py" in names
     assert "document_contracts/__main__.py" in names
+    assert "closed_loop/__init__.py" in names
+    assert "closed_loop/traceability.py" in names
+    assert "closed_loop/issues.py" in names
+    assert "closed_loop/builtin/rules/design.yaml" in names
+    assert "closed_loop/builtin/checks.yaml" in names
     assert "scripts/interactive-init.py" in names
     assert "skills/sw-setup/SKILL.md" in names
+    assert "closed_loop/control.py" in names
+    assert "pipeline/templates/01-design.pipeline.yaml" in names
     assert "pyproject.toml" in names
     assert ".claude/settings.local.json" not in names
 
@@ -89,6 +97,23 @@ def test_document_contracts_wheel_is_pure_python(tmp_path: Path) -> None:
     assert not any("__pycache__" in name for name in names)
 
 
+def test_closed_loop_wheel_is_pure_python(tmp_path: Path) -> None:
+    wheel = install_module.build_closed_loop_wheel(tmp_path / "dist", ROOT)
+
+    assert wheel.name == "harness_closed_loop-0.1.0-py3-none-any.whl"
+    with zipfile.ZipFile(wheel) as archive:
+        names = set(archive.namelist())
+    assert "closed_loop/__init__.py" in names
+    assert "closed_loop/cli.py" in names
+    assert "closed_loop/traceability.py" in names
+    assert "closed_loop/issues.py" in names
+    assert "closed_loop/builtin/rules/design.yaml" in names
+    assert "closed_loop/builtin/checks.yaml" in names
+    assert "harness_closed_loop-0.1.0.dist-info/METADATA" in names
+    assert "harness_closed_loop-0.1.0.dist-info/RECORD" in names
+    assert not any("__pycache__" in name for name in names)
+
+
 def test_install_downloaded_package_to_project(tmp_path: Path) -> None:
     artifact = package.build_package(ROOT, tmp_path / "dist", version="1.2.4")
     target = tmp_path / "project"
@@ -116,6 +141,248 @@ def test_install_downloaded_package_to_project(tmp_path: Path) -> None:
         text=True,
     )
     assert result.returncode == 0, result.stderr
+    result = subprocess.run(
+        [str(python), "-m", "closed_loop", "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def _fake_graph_wiki(tmp_path: Path, body: str) -> Path:
+    bindir = tmp_path / "fake-bin"
+    bindir.mkdir(exist_ok=True)
+    script = bindir / "graph-wiki"
+    script.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    script.chmod(0o755)
+    return bindir
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell fake")
+def test_init_creates_knowledge_base_with_graph_wiki(tmp_path: Path, monkeypatch) -> None:
+    bindir = _fake_graph_wiki(
+        tmp_path,
+        'case "$1" in --version) echo "graph-wiki 9.9.9"; exit 0;; esac\n'
+        'vault=""\n'
+        'while [ $# -gt 0 ]; do\n'
+        '  case "$1" in --vault) vault="$2"; shift 2;; *) shift;; esac\n'
+        'done\n'
+        'mkdir -p "$vault/_meta/context"\n'
+        ': > "$vault/.manifest.json"\n',
+    )
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    target = tmp_path / "workspace"
+
+    assert package.main(["init", "--target", str(target), "--no-install"]) == 0
+
+    assert (target / "knowledge" / "base" / ".manifest.json").is_file()
+    assert (target / "knowledge" / "base" / "_meta" / "context").is_dir()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell fake")
+def test_knowledge_base_installs_graph_wiki_when_missing(tmp_path: Path, monkeypatch) -> None:
+    bindir = _fake_graph_wiki(
+        tmp_path,
+        'case "$1" in --version) exit 0;; esac\n'
+        'vault=""\n'
+        'while [ $# -gt 0 ]; do\n'
+        '  case "$1" in --vault) vault="$2"; shift 2;; *) shift;; esac\n'
+        'done\n'
+        'mkdir -p "$vault/_meta/context"\n'
+        ': > "$vault/.manifest.json"\n',
+    )
+    script = bindir / "graph-wiki"
+    state = {"installed": False}
+
+    def fake_invocation(python_executable: str) -> list[str] | None:
+        return [str(script)] if state["installed"] else None
+
+    def fake_install(python_executable: str, *, break_system_packages: bool = False) -> None:
+        state["installed"] = True
+
+    monkeypatch.setattr(package, "graph_wiki_invocation", fake_invocation)
+    monkeypatch.setattr(package, "install_graph_wiki", fake_install)
+    target = tmp_path / "workspace"
+    target.mkdir()
+
+    result = package.ensure_knowledge_base(target)
+
+    assert state["installed"] is True
+    assert result["status"] == "READY"
+    assert result["installed"] is True
+    assert (target / "knowledge" / "base" / ".manifest.json").is_file()
+
+
+def test_init_reuses_an_existing_vault(tmp_path: Path, monkeypatch) -> None:
+    bindir = _fake_graph_wiki(
+        tmp_path,
+        'case "$1" in --version) exit 0;; esac\n'
+        'vault=""\n'
+        'while [ $# -gt 0 ]; do\n'
+        '  case "$1" in --vault) vault="$2"; shift 2;; *) shift;; esac\n'
+        'done\n'
+        ': > "$vault/setup-ran"\n',
+    )
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    target = tmp_path / "workspace"
+    vault = target / "knowledge" / "base"
+    vault.mkdir(parents=True)
+    (vault / ".manifest.json").write_text("{}", encoding="utf-8")
+
+    result = package.ensure_knowledge_base(target)
+
+    assert result["status"] == "READY"
+    assert result["action"] == "reused"
+    assert not (vault / "setup-ran").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell fake")
+def test_knowledge_base_repairs_a_partial_vault(tmp_path: Path, monkeypatch) -> None:
+    bindir = _fake_graph_wiki(
+        tmp_path,
+        'case "$1" in --version) exit 0;; esac\n'
+        'vault=""; force=0\n'
+        'while [ $# -gt 0 ]; do\n'
+        '  case "$1" in --vault) vault="$2"; shift 2;; --force) force=1; shift;; *) shift;; esac\n'
+        'done\n'
+        '[ "$force" = "1" ] || { echo "refusing without --force" >&2; exit 1; }\n'
+        'mkdir -p "$vault/_meta/context"\n'
+        ': > "$vault/.manifest.json"\n',
+    )
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    target = tmp_path / "workspace"
+    vault = target / "knowledge" / "base"
+    (vault / "_meta").mkdir(parents=True)
+
+    result = package.ensure_knowledge_base(target)
+
+    assert result["action"] == "repaired"
+    assert (vault / ".manifest.json").is_file()
+
+
+def test_knowledge_base_refuses_a_non_vault_directory(tmp_path: Path) -> None:
+    target = tmp_path / "workspace"
+    vault = target / "knowledge" / "base"
+    vault.mkdir(parents=True)
+    (vault / "notes.md").write_text("user data", encoding="utf-8")
+
+    with pytest.raises(package.PackageError, match="not a graph-wiki vault"):
+        package.ensure_knowledge_base(target)
+
+
+def test_knowledge_base_reports_setup_failure(tmp_path: Path, monkeypatch) -> None:
+    bindir = _fake_graph_wiki(
+        tmp_path,
+        'case "$1" in --version) exit 0;; esac\necho "boom" >&2\nexit 1\n',
+    )
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    target = tmp_path / "workspace"
+    target.mkdir()
+
+    with pytest.raises(package.PackageError, match="graph-wiki setup failed"):
+        package.ensure_knowledge_base(target)
+
+
+def test_init_can_skip_the_knowledge_base(tmp_path: Path) -> None:
+    target = tmp_path / "workspace"
+
+    assert (
+        package.main(
+            ["init", "--target", str(target), "--no-install", "--no-knowledge-base"]
+        )
+        == 0
+    )
+
+    assert not (target / "knowledge" / "base").exists()
+
+
+def test_install_accepts_a_source_checkout(tmp_path: Path) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+
+    result = package.install_package(
+        ROOT,
+        target,
+        platforms=("dsh",),
+        dry_run=True,
+        python_executable=sys.executable,
+    )
+
+    assert result["status"] == "READY"
+    assert result["package"] == "harness-multiagents"
+    assert result["version"] == package.DEFAULT_VERSION
+    assert result["platforms"] == ["dsh"]
+
+
+def test_install_dsh_platform_reuses_the_agents_root(tmp_path: Path) -> None:
+    artifact = package.build_package(ROOT, tmp_path / "dist", version="1.2.5")
+    target = tmp_path / "project"
+    target.mkdir()
+    python = _venv_python(tmp_path)
+
+    package.install_package(
+        artifact,
+        target,
+        platforms=("dsh",),
+        force=True,
+        python_executable=str(python),
+    )
+
+    # DSH reads the Codex skill root; there is no separate .dsh/skills install.
+    assert (target / ".agents" / "skills" / "sw-setup" / "SKILL.md").is_file()
+    assert (target / ".agents" / "skills" / "sw-controller" / "SKILL.md").is_file()
+    assert not (target / "pipeline" / "pipeline.py").exists()
+    assert (target / "pipeline" / "templates" / "06-change.pipeline.yaml").is_file()
+    assert not (target / ".dsh").exists()
+    # DSH has no hook file and no Markdown agent-file convention.
+    assert not (target / ".claude").exists()
+    assert not (target / ".codex").exists()
+
+    record = json.loads((target / ".harness" / "installation.json").read_text())
+    assert record["platforms"] == ["dsh"]
+
+
+def test_init_preserves_an_existing_knowledge_readme(tmp_path: Path) -> None:
+    target = tmp_path / "workspace"
+    (target / "knowledge").mkdir(parents=True)
+    readme = target / "knowledge" / "README.md"
+    readme.write_text("# project-specific boundary notes\n", encoding="utf-8")
+
+    package.initialize_workspace(target)
+
+    assert readme.read_text(encoding="utf-8") == "# project-specific boundary notes\n"
+
+
+def test_init_honors_custom_worktree_base(tmp_path: Path) -> None:
+    target = tmp_path / "workspace"
+
+    package.initialize_workspace(target, worktree_base="custom-wt")
+
+    assert (target / "custom-wt").is_dir()
+    assert "custom-wt/" in (target / ".gitignore").read_text().splitlines()
+    assert not (target / ".worktree").exists()
+
+
+def test_installation_record_is_byte_stable_for_identical_runs(tmp_path: Path) -> None:
+    target = tmp_path / "workspace"
+    target.mkdir()
+    manifest = {"name": "harness-multiagents", "version": "9.9.9"}
+    record = target / ".harness" / "installation.json"
+
+    package._record_installation(target, manifest, ("codex", "dsh"), "project")
+    first = record.read_bytes()
+
+    time.sleep(0.02)
+    # Same set in a different order is the same installation.
+    package._record_installation(target, manifest, ("dsh", "codex"), "project")
+    assert record.read_bytes() == first
+
+    time.sleep(0.02)
+    package._record_installation(target, manifest, ("claude",), "project")
+    updated = json.loads(record.read_text())
+    assert updated["platforms"] == ["claude"]
+    assert updated["installed_at"] != json.loads(first)["installed_at"]
 
 
 def test_initialize_workspace_is_idempotent_and_writes_agent_config(tmp_path: Path) -> None:
@@ -142,6 +409,9 @@ def test_initialize_workspace_is_idempotent_and_writes_agent_config(tmp_path: Pa
     assert (target / "knowledge" / "requirements").is_dir()
     assert (target / "knowledge" / "value-assessment").is_dir()
     assert (target / "knowledge" / "index.md").is_file()
+    layers = (target / "knowledge" / "README.md").read_text(encoding="utf-8")
+    assert "two layers" in layers
+    assert "base/" in layers
     config = (target / "_context" / "config.yaml").read_text()
     assert 'business_domain: "internal-tools"' in config
     assert 'enabled_reviewers: "logic"' in config

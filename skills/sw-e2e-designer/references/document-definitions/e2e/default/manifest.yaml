@@ -7,3 +7,19 @@ resources:
   template: ../../../e2e-test-case-template.md
   gate: gate.yaml
   validator: validator.yaml
+
+evidence_slots:
+  - metadata
+  - functional_scenarios
+  - non_functional_scenarios
+  - compatibility_scenarios
+  - custom_extensions
+  - scenario_matrix
+  - case_structure
+  - structured_output
+  - integration
+  - output_artifacts
+
+rule_packs:
+  - e2e.functional@1
+  - e2e.performance@1

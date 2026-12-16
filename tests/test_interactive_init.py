@@ -43,7 +43,14 @@ def test_interactive_init_reuses_package_init(monkeypatch, tmp_path: Path) -> No
 
     target = tmp_path / "project"
     result = interactive_init.main(
-        ["--target", str(target), "--platform", "codex", "--yes"]
+        [
+            "--target",
+            str(target),
+            "--platform",
+            "codex",
+            "--yes",
+            "--no-knowledge-base",
+        ]
     )
 
     assert result == 0

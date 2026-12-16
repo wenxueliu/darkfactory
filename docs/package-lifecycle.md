@@ -66,11 +66,14 @@ python package.py init \
 
 - `--scope project --target <dir>`：安装到项目目录。
 - `--scope user`：默认安装到当前用户目录；适合全局技能与 hooks。
-- `--platform claude,codex,opencode`：只启用指定平台，默认 `all`。
+- `--platform claude,codex,opencode,dsh`：只启用指定平台，默认 `all`。
 - `--minimal`：仅安装核心技能（沿用 `install.py` 的最小集合）。
 
 安装完成会写入 `<target>/.harness/installation.json`，方便 Agent 查询当前
-版本和平台。OpenCode 安装会复制插件和 skills，并保留已有配置文件。
+版本和平台。同参数重复安装是字节级幂等的：包名、版本、scope、平台集合都未变时
+文件不会被重写，`installed_at` 不会漂移。OpenCode 安装会复制插件和 skills，并保留已有配置文件。DSH 安装把
+技能复制到 `.agents/skills/`（与 Codex 共用，不另建 `.dsh/skills/`）；不安装 hooks
+和 `agents/*.md`，行为规则由 `AGENTS.md` 承载。
 
 ## Agent 对话初始化
 

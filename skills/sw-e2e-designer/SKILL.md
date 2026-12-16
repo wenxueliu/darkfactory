@@ -217,7 +217,7 @@ scenario gaps, and claims about existing behavior.
    `TC-{REQ}-L3-{NNN}` ids and `ac_ids`. The design document table is a
    human-readable summary that references those ids; it is not the execution
    source.
-5. Validate the structured cases with `trace.py validate`; unresolved AC
+5. Validate the structured cases with `closed_loop trace validate`; unresolved AC
    references are blocking.
 6. After `GATE_PASSED`, update the Stage 1 bundle manifest's E2E artifact
    references and set its bundle status to `complete`. Do not update the
@@ -341,7 +341,7 @@ Status semantics:
 | Test-data safety | Fixtures are isolated, sensitive data handling is defined, and cleanup restores all affected services | Data strategy | Yes |
 | Gate and validation | Resolved machine gate/validator and semantic V1–V5 checks run with actionable results | Validation + gate report | Yes when declared |
 | Artifact and manifest | Design, **structured `e2e-cases.yaml`**, gate report, optional pre-query, and E2E manifest references use resolved targets; bundle status is updated only after PASS | `artifacts` + manifest | Yes |
-| Case identity and AC mapping | Every L3 case has a stable `TC-{REQ}-L3-NNN` id, at least one existing `ac_id`, and the structured file validates | `e2e-cases.yaml` + `trace.py validate` | Yes |
+| Case identity and AC mapping | Every L3 case has a stable `TC-{REQ}-L3-NNN` id, at least one existing `ac_id`, and the structured file validates | `e2e-cases.yaml` + `closed_loop trace validate` | Yes |
 | Human approval and status | No unresolved decision is marked final and result uses the declared statuses | `open_questions` + `result` | Yes |
 
 ## Memory and State Boundaries

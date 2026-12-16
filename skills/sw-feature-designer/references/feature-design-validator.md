@@ -7,6 +7,10 @@
 
 ## 验证清单
 
+`feature.functional@1` Rule Pack 是本文件功能规则的权威检查定义；Profile 通过
+`closed_loop validate-profile` 校验规则包与证据位。以下清单是人工评审提示，
+不得与 Rule Pack 结论矛盾。
+
 ### V1: 完整性
 
 - [ ] 9 个章节完整 (标注 N/A 的章节需有理由)

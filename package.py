@@ -29,7 +29,47 @@ from typing import Any, Iterable
 SCRIPT_DIR = Path(__file__).resolve().parent
 PACKAGE_NAME = "harness-multiagents"
 PACKAGE_SCHEMA_VERSION = "1.0.0"
-DEFAULT_VERSION = "1.0.0"
+DEFAULT_VERSION = "2.1.0"
+GRAPH_WIKI_PACKAGE = "graph-wiki-skills"
+DEFAULT_KNOWLEDGE_PACK = "software-knowledge"
+KNOWLEDGE_VAULT = "knowledge/base"
+
+KNOWLEDGE_LAYERS_DOC = """# knowledge/ - two layers, one directory name
+
+This tree holds two layers whose directories can share a name. They are not
+duplicates of each other: one is authored source, the other is compiled
+retrieval content.
+
+| Path | Layer | Written by | Hand-edit? |
+|---|---|---|---|
+| `base/` | Retrieval (graph-wiki vault) | `graph-wiki` ingest/sync only | No |
+| `decisions/ patterns/ lessons/ contracts/ domains/ services/ requirements/ reviews/ value-assessment/` | Authoring (source of truth) | Skills and humans | Yes |
+| `index.md` | Workflow knowledge entry | `sw-knowledge-agent`, `sw-controller` | Yes |
+| `base/index.md` | Vault index | `graph-wiki` | No |
+
+Same-named directories map like this:
+
+- `decisions/` <-> `base/decisions/`
+- `patterns/` <-> `base/patterns/`
+- `domains/` <-> `base/domains/`
+- `lessons/` -> `base/quality/`
+- `contracts/` -> `base/interfaces/`
+- `services/{id}/` -> `base/systems/`, `base/components/`, `base/interfaces/`
+
+Rules:
+
+1. Write new knowledge to the authoring layer, then let
+   `sw-knowledge-agent` plan/detect it and `graph-wiki` compile it into the
+   vault. Nothing becomes searchable until it is ingested.
+2. Queries read the vault (`graph-wiki query --vault knowledge/base`). Read the
+   authoring file directly when the answer needs exact source evidence, and say
+   so in the conclusion.
+3. When the vault and an authoring file disagree, the authoring file wins;
+   trigger a re-ingest to fix the vault.
+4. Never hand-edit `base/`. Hand edits are not part of the ingest hash and will
+   be overwritten or silently diverge.
+"""
+
 MANIFEST_NAME = "harness-package.json"
 PACKAGE_DIRS = (
     "skills",
@@ -37,7 +77,9 @@ PACKAGE_DIRS = (
     "hooks",
     "docs",
     "scripts",
+    "pipeline",
     "document_contracts",
+    "closed_loop",
     ".claude-plugin",
     ".codex-plugin",
     ".opencode",
@@ -50,7 +92,6 @@ PACKAGE_FILES = (
     "install.sh",
     "package.py",
     "pyproject.toml",
-    "change.py",
 )
 EXCLUDED_PARTS = {
     ".git",
@@ -197,7 +238,7 @@ def build_package(source_root: Path, output_dir: Path, version: str = DEFAULT_VE
         "payload": payload,
         "install": {
             "entrypoint": "install.py",
-            "platforms": ["claude", "codex", "opencode"],
+            "platforms": ["claude", "codex", "opencode", "dsh"],
             "scopes": ["project", "user"],
         },
     }
@@ -381,7 +422,11 @@ def _resolve_index_artifact(repository: Path, version: str | None, output: Path)
     index = _read_index(repository)
     selected = version or index.get("latest")
     if not selected or selected not in index.get("releases", {}):
-        raise PackageError(f"package version not found in repository: {version or 'latest'}")
+        available = ", ".join(sorted(index.get("releases", {}))) or "none"
+        raise PackageError(
+            f"package version not found in repository: {version or 'latest'}; "
+            f"available: {available}"
+        )
     release = index["releases"][selected]
     artifact_name = release.get("artifact")
     if not isinstance(artifact_name, str):
@@ -468,8 +513,8 @@ def _platforms(value: str | Iterable[str]) -> tuple[str, ...]:
     values = (value.split(",") if isinstance(value, str) else list(value))
     normalized = tuple(dict.fromkeys(item.strip().lower() for item in values if item.strip()))
     if "all" in normalized:
-        normalized = ("claude", "codex", "opencode")
-    invalid = set(normalized) - {"claude", "codex", "opencode"}
+        normalized = ("claude", "codex", "opencode", "dsh")
+    invalid = set(normalized) - {"claude", "codex", "opencode", "dsh"}
     if invalid or not normalized:
         raise PackageError(f"unsupported platform(s): {', '.join(sorted(invalid)) or value}")
     return normalized
@@ -497,7 +542,15 @@ def _install_opencode(source_root: Path, target: Path, dry_run: bool) -> None:
         _copy_tree(source_config, target_config)
 
 
-def _record_installation(target: Path, manifest: dict[str, Any], platforms: tuple[str, ...], scope: str) -> None:
+def _record_installation(
+    target: Path, manifest: dict[str, Any], platforms: tuple[str, ...], scope: str
+) -> None:
+    """Write the installation record, leaving it untouched when nothing changed.
+
+    `installed_at` marks when this package identity (name, version, scope,
+    platform set) was installed. Re-running an identical install is byte-level
+    idempotent: the file is not rewritten, so the timestamp does not drift.
+    """
     record = target / ".harness" / "installation.json"
     value: dict[str, Any] = {}
     if record.exists():
@@ -505,15 +558,21 @@ def _record_installation(target: Path, manifest: dict[str, Any], platforms: tupl
             value = json.loads(record.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             value = {}
-    value.update(
-        {
-            "package": manifest["name"],
-            "version": manifest["version"],
-            "scope": scope,
-            "platforms": list(platforms),
-            "installed_at": datetime.now(timezone.utc).isoformat(),
-        }
+    desired = {
+        "package": manifest["name"],
+        "version": manifest["version"],
+        "scope": scope,
+        "platforms": list(platforms),
+    }
+    unchanged = (
+        value.get("installed_at")
+        and all(value.get(key) == item for key, item in desired.items() if key != "platforms")
+        and sorted(value.get("platforms") or []) == sorted(desired["platforms"])
     )
+    if unchanged:
+        return
+    value.update(desired)
+    value["installed_at"] = datetime.now(timezone.utc).isoformat()
     _write_json(record, value)
 
 
@@ -549,13 +608,14 @@ def _install_from_root(
     except installer.InstallError as exc:
         raise PackageError(str(exc)) from exc
 
-    native = set(selected) & {"claude", "codex"}
+    native = set(selected) & {"claude", "codex", "dsh"}
     if native:
         args = argparse.Namespace(
             user=scope == "user" and target is None,
             target=None if scope == "user" and target is None else root,
             claude="claude" in native,
             codex="codex" in native,
+            dsh="dsh" in native,
             minimal=minimal,
             dry_run=dry_run,
             force=True,
@@ -565,6 +625,7 @@ def _install_from_root(
         installer.install_skills(args, skills, roots, dry_run)
         installer.install_agent_templates(args, roots, dry_run)
         installer.install_hooks(args, roots, dry_run)
+    installer.install_pipeline(args, dry_run)
     if "opencode" in selected:
         _install_opencode(source_root, root, dry_run)
 
@@ -595,7 +656,39 @@ def install_package(
     python_executable: str | None = None,
     break_system_packages: bool = False,
 ) -> dict[str, Any]:
-    """Download, verify, extract, and install a Harness package."""
+    """Download, verify, extract, and install a Harness package.
+
+    ``source`` may be an archive, an HTTP index, a local package repository, a
+    remote Git repository, or a Harness source checkout. A checkout installs
+    from its working tree without producing an archive.
+    """
+    checkout = Path(source)
+    if (
+        checkout.is_dir()
+        and (checkout / "skills").is_dir()
+        and (checkout / "install.py").is_file()
+        and not (checkout / "packages" / "index.json").is_file()
+    ):
+        manifest = {
+            "name": PACKAGE_NAME,
+            "version": version or DEFAULT_VERSION,
+        }
+        result = _install_from_root(
+            checkout.resolve(),
+            target,
+            platforms,
+            scope=scope,
+            minimal=minimal,
+            force=force,
+            dry_run=dry_run,
+            manifest=manifest,
+            python_executable=python_executable,
+            break_system_packages=break_system_packages,
+        )
+        result["package"] = manifest["name"]
+        result["source"] = str(source)
+        return result
+
     with tempfile.TemporaryDirectory(prefix="harness-install-") as temporary:
         artifact = download_package(source, Path(temporary) / "download", version)
         manifest = read_manifest(artifact)
@@ -619,6 +712,155 @@ def install_package(
         return result
 
 
+# ---- knowledge base (graph-wiki) ----------------------------------------
+
+
+def _run_capture(
+    command: list[str], *, cwd: Path | None = None
+) -> subprocess.CompletedProcess | None:
+    """Run a command, returning None when it cannot be started at all."""
+    try:
+        return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+    except OSError:
+        return None
+
+
+def graph_wiki_invocation(python_executable: str) -> list[str] | None:
+    """Return a runnable `graph-wiki` command, preferring the one on PATH."""
+    executable = shutil.which("graph-wiki")
+    if executable:
+        return [executable]
+    probe = _run_capture([python_executable, "-m", "graph_wiki", "--version"])
+    if probe is not None and probe.returncode == 0:
+        return [python_executable, "-m", "graph_wiki"]
+    return None
+
+
+def install_graph_wiki(
+    python_executable: str, *, break_system_packages: bool = False
+) -> None:
+    """pip-install graph-wiki-skills into the interpreter running the installer."""
+    command = [python_executable, "-m", "pip", "install", GRAPH_WIKI_PACKAGE, "--no-input"]
+    if break_system_packages:
+        command.append("--break-system-packages")
+    result = _run_capture(command)
+    if result is None:
+        raise PackageError(
+            f"cannot run pip for {python_executable}; install {GRAPH_WIKI_PACKAGE} "
+            "manually or pass --no-knowledge-base"
+        )
+    if result.returncode != 0:
+        output = (result.stderr or result.stdout).strip()
+        detail = output.splitlines()[-1] if output else f"exit code {result.returncode}"
+        hint = ""
+        if "externally-managed" in output or "PEP 668" in output or "externally managed" in output:
+            hint = (
+                "; the interpreter is externally managed (PEP 668): re-run with "
+                "--break-system-packages or use a virtualenv"
+            )
+        raise PackageError(
+            f"cannot install {GRAPH_WIKI_PACKAGE}: {detail}{hint}; install it "
+            "manually (`pip install graph-wiki-skills`) or pass --no-knowledge-base"
+        )
+
+
+def ensure_knowledge_base(
+    target: Path,
+    *,
+    python_executable: str | None = None,
+    break_system_packages: bool = False,
+    dry_run: bool = False,
+    knowledge_pack: str = DEFAULT_KNOWLEDGE_PACK,
+) -> dict[str, Any]:
+    """Install graph-wiki when needed and create the knowledge vault.
+
+    The vault is `{target}/knowledge/base`, created by
+    `graph-wiki setup --agent none`. An existing vault is reused, never
+    rewritten, so re-running `init` stays idempotent.
+    """
+    target = Path(target).resolve()
+    vault = target / KNOWLEDGE_VAULT
+    executable = python_executable or sys.executable
+    # .manifest.json is written by a completed `graph-wiki setup`. A vault
+    # directory without it is a partial run, not an initialized vault, so it is
+    # repaired with --force instead of being reported as reusable.
+    if (vault / ".manifest.json").is_file():
+        return {
+            "status": "READY",
+            "action": "reused",
+            "vault": KNOWLEDGE_VAULT,
+            "knowledge_pack": knowledge_pack,
+        }
+    repair = vault.is_dir() and any(vault.iterdir())
+    if repair and not (vault / "_meta").is_dir():
+        raise PackageError(
+            f"{vault} exists but is not a graph-wiki vault; move it aside, "
+            "initialize it manually, or pass --no-knowledge-base"
+        )
+
+    invocation = graph_wiki_invocation(executable)
+    installed = False
+    if invocation is None:
+        if dry_run:
+            return {
+                "status": "DRY_RUN",
+                "action": "install",
+                "vault": KNOWLEDGE_VAULT,
+                "package": GRAPH_WIKI_PACKAGE,
+            }
+        install_graph_wiki(executable, break_system_packages=break_system_packages)
+        installed = True
+        invocation = graph_wiki_invocation(executable)
+        if invocation is None:
+            raise PackageError(
+                f"{GRAPH_WIKI_PACKAGE} was installed but `graph-wiki` is still "
+                "not runnable; check PATH or pass --no-knowledge-base"
+            )
+
+    if dry_run:
+        return {
+            "status": "DRY_RUN",
+            "action": "setup",
+            "vault": KNOWLEDGE_VAULT,
+            "knowledge_pack": knowledge_pack,
+        }
+
+    command = invocation + [
+        "setup",
+        "--vault",
+        str(vault),
+        "--project",
+        str(target),
+        "--agent",
+        "none",
+        "--knowledge-pack",
+        knowledge_pack,
+    ]
+    if repair:
+        # graph-wiki backs up its config to config.bak before re-running.
+        command.append("--force")
+    result = _run_capture(command, cwd=target)
+    if result is None:
+        raise PackageError(f"cannot run {' '.join(invocation)}")
+    if result.returncode != 0:
+        output = (result.stderr or result.stdout).strip()
+        detail = output.splitlines()[-1] if output else f"exit code {result.returncode}"
+        raise PackageError(f"graph-wiki setup failed: {detail}")
+    if not (vault / ".manifest.json").is_file() and not (vault / "_meta").is_dir():
+        raise PackageError(
+            "graph-wiki setup reported success but wrote no vault metadata under "
+            f"{vault}"
+        )
+    return {
+        "status": "READY",
+        "action": "repaired" if repair else "created",
+        "vault": KNOWLEDGE_VAULT,
+        "knowledge_pack": knowledge_pack,
+        "package": GRAPH_WIKI_PACKAGE,
+        "installed": installed,
+    }
+
+
 def _write_if_missing(path: Path, content: str, created: list[str], target: Path) -> None:
     if path.exists():
         return
@@ -638,6 +880,10 @@ def initialize_workspace(
     enabled_reviewers: str = "security,logic,performance",
     knowledge_base_auto_update: bool = True,
     merge_strategy: str = "merge",
+    knowledge_base: bool = False,
+    knowledge_pack: str = DEFAULT_KNOWLEDGE_PACK,
+    python_executable: str | None = None,
+    break_system_packages: bool = False,
 ) -> dict[str, Any]:
     """Create the shared Harness workspace without overwriting user files."""
     target = Path(target).resolve()
@@ -653,7 +899,7 @@ def initialize_workspace(
         "knowledge/services",
         "knowledge/requirements",
         "knowledge/value-assessment",
-        "knowledge/sw-controller",
+        "knowledge/pipeline",
         "knowledge/reviews",
         "_context",
     )
@@ -688,13 +934,19 @@ def initialize_workspace(
         target,
     )
     _write_if_missing(
-        target / "knowledge" / "sw-controller" / "global-state.yaml",
+        target / "knowledge" / "README.md",
+        KNOWLEDGE_LAYERS_DOC,
+        created,
+        target,
+    )
+    _write_if_missing(
+        target / "knowledge" / "pipeline" / "global-state.yaml",
         'version: "1.0.0"\nstatus: initialized\n',
         created,
         target,
     )
     _write_if_missing(
-        target / "knowledge" / "sw-controller" / "worktree-registry.yaml",
+        target / "knowledge" / "pipeline" / "worktree-registry.yaml",
         'version: "1.0.0"\nworktrees: {}\n',
         created,
         target,
@@ -703,10 +955,19 @@ def initialize_workspace(
     worktree = target / worktree_base
     if not worktree.exists():
         worktree.mkdir(parents=True)
-        created.append(worktree.relative_to(target).as_posix())
+        try:
+            created.append(worktree.relative_to(target).as_posix())
+        except ValueError:
+            created.append(str(worktree))
     gitignore = target / ".gitignore"
     existing = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
-    additions = [".worktree/"]
+    # Ignore the configured base, not a hard-coded ".worktree/". An absolute or
+    # out-of-tree base cannot be expressed in the project's .gitignore.
+    additions: list[str] = []
+    try:
+        additions = [worktree.relative_to(target).as_posix().rstrip("/") + "/"]
+    except ValueError:
+        pass
     missing = [line for line in additions if line not in existing.splitlines()]
     if missing:
         separator = "" if not existing or existing.endswith("\n") else "\n"
@@ -714,7 +975,20 @@ def initialize_workspace(
         gitignore.write_text(existing + separator + "\n".join(missing) + "\n", encoding="utf-8")
         if ".gitignore" not in created:
             created.append(".gitignore")
-    return {"status": "READY", "target": str(target), "created": created, "ready": True}
+    result: dict[str, Any] = {
+        "status": "READY",
+        "target": str(target),
+        "created": created,
+        "ready": True,
+    }
+    if knowledge_base:
+        result["knowledge_base"] = ensure_knowledge_base(
+            target,
+            python_executable=python_executable,
+            break_system_packages=break_system_packages,
+            knowledge_pack=knowledge_pack,
+        )
+    return result
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -740,7 +1014,11 @@ def _build_parser() -> argparse.ArgumentParser:
     install.add_argument("--source", required=True)
     install.add_argument("--target", type=Path)
     install.add_argument("--scope", choices=("project", "user"), default="project")
-    install.add_argument("--platform", default="all", help="claude,codex,opencode, or all")
+    install.add_argument(
+        "--platform",
+        default="all",
+        help="claude,codex,opencode,dsh (comma-separated), or all",
+    )
     install.add_argument("--version")
     install.add_argument("--minimal", action="store_true")
     install.add_argument("--force", action="store_true")
@@ -765,6 +1043,16 @@ def _build_parser() -> argparse.ArgumentParser:
     initialize.add_argument("--min-iteration-before-human", type=int, default=3)
     initialize.add_argument("--enabled-reviewers", default="security,logic,performance")
     initialize.add_argument("--merge-strategy", default="merge")
+    initialize.add_argument("--knowledge-pack", default=DEFAULT_KNOWLEDGE_PACK)
+    initialize.add_argument(
+        "--no-knowledge-base",
+        dest="knowledge_base",
+        action="store_false",
+        help=(
+            "Skip installing graph-wiki and creating knowledge/base "
+            "(the vault is created by default)"
+        ),
+    )
     initialize.add_argument(
         "--break-system-packages",
         action="store_true",
@@ -811,6 +1099,9 @@ def main(argv: list[str] | None = None) -> int:
                 min_iteration_before_human=args.min_iteration_before_human,
                 enabled_reviewers=args.enabled_reviewers,
                 merge_strategy=args.merge_strategy,
+                knowledge_base=args.knowledge_base,
+                knowledge_pack=args.knowledge_pack,
+                break_system_packages=args.break_system_packages,
             )
             if not args.no_install:
                 source = args.source or str(SCRIPT_DIR)

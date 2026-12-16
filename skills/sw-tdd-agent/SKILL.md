@@ -261,7 +261,7 @@ Every test written in the cycle is registered, not just run:
 - Write one shard per case: `knowledge/test-cases/TC-{REQ}-{L1|L2}-{NNN}.yaml`.
 - The shard carries `requirement_id`, `ac_ids`, `service_id`, `layer`, and
   `asset` (`test_file` + `test_method`, or `collection` / `request_name`).
-- After execution, record the result with `trace.py record-run` and an
+- After execution, record the result with `closed_loop trace record-run` and an
   evidence path. A shard with `last_run.result: not_run` does not satisfy any
   gate.
 - Defect-driven tests carry `guards: [ISS-...]`; the issue stays open until a

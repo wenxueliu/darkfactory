@@ -149,8 +149,8 @@ failure carries `case_id`, `requirement_id`, and `ac_ids` from the case
 registry; an API request without a registered case is a precheck failure.
 
 Import the JUnit report instead of hand-writing results:
-`trace.py collect --requirement {requirement_id} --source junit --path {report_root}
---strict`. Use `trace.py record-run` only for cases without a machine-readable
+`closed_loop trace collect --requirement {requirement_id} --source junit --path {report_root}
+--strict`. Use `closed_loop trace record-run` only for cases without a machine-readable
 report. Classify failures before routing them: an
 application/contract failure that reveals a missed requirement is an issue
 candidate for `sw-issue-manager`, not a reason to rerun until green. Update
@@ -249,7 +249,7 @@ Status semantics:
 | Integration execution | Declared integration cases run against real services and produce counts | Integration report | Yes |
 | API execution | Newman runs all required collections and exports JUnit diagnostics | API report + XML | Yes |
 | Failure analysis | Each failure has `case_id`, `requirement_id`, `ac_ids`, classification, owner, and evidence path | `failures[]` | Yes when failures exist |
-| Case traceability | Every executed case maps to a registered `TC-*` case and its result is recorded with evidence | `trace.py` output | Yes |
+| Case traceability | Every executed case maps to a registered `TC-*` case and its result is recorded with evidence | `closed_loop trace` output | Yes |
 | Data safety | Test data is isolated and cleanup result is recorded | Data/cleanup evidence | Yes |
 | Tracker boundary | Only integration evidence/sub-status is updated; global test completion remains controller-owned | Tracker diff | Yes |
 | Gate correctness | `PASS` requires zero environment, integration, and API failures | Result + validation | Yes |

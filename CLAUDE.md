@@ -200,7 +200,7 @@ Hook state files in `hooks/hook-state/*.json` are automatically cleaned on `PreC
 
 ---
 <!-- Multi-Platform Target extracted to docs/multi-platform.md -->
-> 三平台对比、技能发现机制、平台无关技能设计规范详见 [docs/multi-platform.md](docs/multi-platform.md)。
+> 多平台对比、技能发现机制、平台无关技能设计规范详见 [docs/multi-platform.md](docs/multi-platform.md)。
 
 ## Working Agreement
 
@@ -291,6 +291,9 @@ python install.py --user
 # 安装到 Codex 平台
 python install.py --codex
 
+# 安装到 DeepSeek Harness（.agents/skills/ 与 Codex 共用，不装 hooks/agents）
+python install.py --dsh
+
 # 只安装核心 skill（sw-controller, sw-tdd-agent, sw-reviewer-logic, sw-worktree-controller）
 python install.py --minimal
 
@@ -304,7 +307,7 @@ python install.py --claude --codex
 参数说明：
 - `--target PATH` — 安装到指定项目目录（默认当前目录）
 - `--user` — 安装到用户全局目录（`~/.claude/skills/`）
-- `--claude` / `--codex` — 目标平台（默认 `--claude`）
+- `--claude` / `--codex` / `--dsh` — 目标平台（默认 `--claude`）；可组合使用
 - `--minimal` — 只安装 4 个核心 skill
 - `--dry-run` — 预览模式，不实际写入
 - `--force` — 跳过确认提示

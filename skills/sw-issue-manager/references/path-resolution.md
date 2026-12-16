@@ -9,14 +9,14 @@
 
 | 文件 | 性质 | 写入者 | 读取者 |
 |------|------|--------|--------|
-| `knowledge/issues/{ISS}/issue.yaml` | **权威源** | `issue.py` | 本 Skill、`sw-traceability`、交付门禁 |
-| `knowledge/issues/{ISS}/issue.md` | 派生（人读） | `issue.py`（每次转换重建） | 人 |
-| `knowledge/issues/{ISS}/session-context.md` | 派生（会话输入） | `issue.py` / `handoff` | 独立修复会话 |
-| `knowledge/issues/{ISS}/events.jsonl` | 追加日志 | `issue.py` | 审计、复盘 |
+| `knowledge/issues/{ISS}/issue.yaml` | **权威源** | `closed_loop issue` | 本 Skill、`sw-traceability`、交付门禁 |
+| `knowledge/issues/{ISS}/issue.md` | 派生（人读） | `closed_loop issue`（每次转换重建） | 人 |
+| `knowledge/issues/{ISS}/session-context.md` | 派生（会话输入） | `closed_loop issue` / `handoff` | 独立修复会话 |
+| `knowledge/issues/{ISS}/events.jsonl` | 追加日志 | `closed_loop issue` | 审计、复盘 |
 | `knowledge/issues/{ISS}/evidence/` | 证据 | 受理者 / 修复会话 | 复核 |
-| `knowledge/issues/index.yaml` | 派生（禁止手改） | `issue.py index` | 人、报告 |
-| `knowledge/requirements-tracker.yaml` | 权威源 | `issue.py` 只更新 `verification.open_issues` 与 `open_issue_ids` | `sw-controller` |
-| `knowledge/test-cases/**` | 权威源 | `issue.py guard` 只回写 `guards` 字段 | `sw-traceability` |
+| `knowledge/issues/index.yaml` | 派生（禁止手改） | `closed_loop issue index` | 人、报告 |
+| `knowledge/requirements-tracker.yaml` | 权威源 | `closed_loop issue` 只更新 `verification.open_issues` 与 `open_issue_ids` | `sw-controller` |
+| `knowledge/test-cases/**` | 权威源 | `closed_loop issue guard` 只回写 `guards` 字段 | `sw-traceability` |
 
 ## 缺失与降级
 
@@ -29,6 +29,6 @@
 
 ## 并发
 
-一个问题单一个目录，`issue.py` 的写操作只触及本 issue 目录与派生索引；
+一个问题单一个目录，`closed_loop issue` 的写操作只触及本 issue 目录与派生索引；
 `guard` 会串行回写被绑定用例的 `guards` 字段，冲突概率低。不要手工批量
 改 `issue.yaml`，始终通过 CLI 迁移状态。

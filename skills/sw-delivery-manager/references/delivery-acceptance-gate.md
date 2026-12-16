@@ -39,12 +39,12 @@
 **验证方式 — 用脚本，不靠目视：**
 
 ```bash
-python trace.py check --requirement {requirement_id} --max-age-days 7
-python trace.py orphans
-python issue.py check --requirement {requirement_id}
+python3 -m closed_loop trace check --requirement {requirement_id} --max-age-days 7
+python3 -m closed_loop trace orphans
+python3 -m closed_loop issue check --requirement {requirement_id}
 ```
 
-- [ ] `trace.py check` 返回 `PASS`（AC 覆盖 / 执行结果 / 问题闭合 三项全绿）
+- [ ] `closed_loop trace check` 返回 `PASS`（AC 覆盖 / 执行结果 / 问题闭合 三项全绿）
 - [ ] 每个 AC 至少被一个 active 用例覆盖；P0 AC 必须覆盖到执行层
 - [ ] 每个 active 用例最近一次结果 PASS，且证据不超过 7 天
 - [ ] `open_issues = 0`，或 `deferred` 已有人工签字并写入 Release Notes

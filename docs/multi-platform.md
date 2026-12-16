@@ -4,7 +4,7 @@
 
 ---
 
-黑灯工厂的技能需要同时在 **Claude Code**、**Codex (OpenAI)** 和 **OpenCode** 三个平台上运行。本文档定义了确保跨平台兼容性的设计约束和最佳实践。
+黑灯工厂的技能需要同时在 **Claude Code**、**Codex (OpenAI)**、**OpenCode** 和 **DeepSeek Harness (DSH)** 四个平台上运行。本文档定义了确保跨平台兼容性的设计约束和最佳实践。
 
 ---
 
@@ -15,22 +15,24 @@
 | **Claude Code** | `skills/<name>/SKILL.md` | `.claude/settings.json` | `CLAUDE.md` | `/<skill-name>` |
 | **Codex (OpenAI)** | `.agents/skills/<name>/SKILL.md` | `~/.codex/config.toml` | `AGENTS.md` | `/skills` or `$skill-name` |
 | **OpenCode** | `.opencode/skills/<name>/SKILL.md` | `opencode.json` | `opencode.json` instructions | via plugin agent |
+| **DeepSeek Harness** | `.agents/skills/<name>/SKILL.md`（与 Codex 共用） | 无需配置 | `AGENTS.md` | `skill` 工具按名称加载 |
 
 ### 技能发现机制
 
 - **Claude Code:** 自动发现 `skills/` 或 `.claude/skills/` 下的技能。技能是包含 `SKILL.md` + 可选 `references/`、`scripts/`、`assets/` 的目录。
 - **Codex:** 自动发现 `.agents/skills/`（仓库级）或 `~/.agents/skills/`（用户级）下的技能。启动时只加载 name/description，调用时注入完整内容。
 - **OpenCode:** 从 `.opencode/skills/`（项目级）或 `~/.config/opencode/skills/`（全局级）加载技能。
+- **DSH:** 合并多个根：`.dsh/skills/`（项目级，优先级 100）、`.agents/skills/`（项目级，优先级 200）、`~/.dsh/skills/`（400）、`~/.agents/skills/`（500）。会话目录只包含 name 和 description，加载时才注入正文。黑灯工厂只安装到 `.agents/skills/`，与 Codex 共用一份，不重复写 `.dsh/skills/`；`.dsh` 根保留给需要 DSH 原生优先级的项目手动使用。
 
 ---
 
 ## 平台无关的技能设计
 
-技能编写一次，在三个平台上运行。每个设计决策必须跨平台工作。
+技能编写一次，在四个平台上运行。每个设计决策必须跨平台工作。
 
 ### Frontmatter 约束
 
-YAML frontmatter 是三个平台通用的元数据格式：
+YAML frontmatter 是各平台通用的元数据格式：
 
 - **`name`**（必需）：≤ 100 字符（Codex 限制）。kebab-case，仅 ASCII。必须匹配技能目录名。
 - **`description`**（必需）：≤ 500 字符（Codex 限制）。包含中英文触发词以实现跨平台发现。这是 Codex 启动时加载的唯一内容。
@@ -76,7 +78,7 @@ Load task from {project-root}/knowledge/tasks.yaml
 Load task from /home/user/project/knowledge/tasks.yaml
 ```
 
-`{project-root}` token 由每个技能的"On Activation"步骤解析（Claude Code: 工作目录；Codex: 仓库根目录；OpenCode: 项目配置路径）。
+`{project-root}` token 由每个技能的"On Activation"步骤解析（Claude Code: 工作目录；Codex: 仓库根目录；OpenCode: 项目配置路径；DSH: 最近的含 `.git` 祖先目录）。
 
 ### 工具调用：平台中立的描述模式
 
@@ -124,16 +126,16 @@ Use Task tool with run_in_background for each review
 
 ## 平台特性矩阵
 
-| Feature | Claude Code | Codex | OpenCode | 可移植方案 |
-|---------|-------------|-------|----------|-----------|
-| Skill 目录 | `skills/<name>/` | `.agents/skills/<name>/` | `.opencode/skills/<name>/` | 从 SKILL.md 使用相对路径 |
-| Agent 委托 | `Agent` tool | `$skill-name` | agent config | 描述意图，非工具名 |
-| 后台任务 | `run_in_background` | N/A | N/A | 描述并行性，非机制 |
-| 权限 | `.claude/settings.json` | `config.toml` | `opencode.json` | 文档化所需权限；各平台独立配置 |
-| Hooks | `hooks/hooks.json` | `.codex/hooks.json` 或插件 `hooks/hooks.json` | plugin events | Claude/Codex 复用 Python hook；OpenCode 单独适配事件 |
-| MCP 服务器 | `.mcp.json` | `[mcp_servers]` in TOML | `mcp` in JSON | 每平台分别配置 MCP；技能仅按名称引用 MCP 工具 |
-| 指令文件 | `CLAUDE.md` | `AGENTS.md` | instructions in JSON | 维护 `AGENTS.md` 为规范文件；`CLAUDE.md` 委托给它 |
-| Frontmatter 扩展 | `allowed-tools` | `argument-hint` | N/A | 保持 frontmatter 仅含 `name` + `description` |
+| Feature | Claude Code | Codex | OpenCode | DSH | 可移植方案 |
+|---------|-------------|-------|----------|-----|-----------|
+| Skill 目录 | `skills/<name>/` | `.agents/skills/<name>/` | `.opencode/skills/<name>/` | `.agents/skills/<name>/`（共用） | 从 SKILL.md 使用相对路径 |
+| Agent 委托 | `Agent` tool | `$skill-name` | agent config | `subagent` / `subagent_fork` | 描述意图，非工具名 |
+| 后台任务 | `run_in_background` | N/A | N/A | `workflow` / 后台 job | 描述并行性，非机制 |
+| 权限 | `.claude/settings.json` | `config.toml` | `opencode.json` | 会话文件策略 | 文档化所需权限；各平台独立配置 |
+| Hooks | `hooks/hooks.json` | `.codex/hooks.json` 或插件 `hooks/hooks.json` | plugin events | 无 hook 文件，规则走 `AGENTS.md` | Claude/Codex 复用 Python hook；其他平台以指令文件兜底 |
+| MCP 服务器 | `.mcp.json` | `[mcp_servers]` in TOML | `mcp` in JSON | bundle 配置 | 每平台分别配置 MCP；技能仅按名称引用 MCP 工具 |
+| 指令文件 | `CLAUDE.md` | `AGENTS.md` | instructions in JSON | `AGENTS.md` | 维护 `AGENTS.md` 为规范文件；`CLAUDE.md` 委托给它 |
+| Frontmatter 扩展 | `allowed-tools` | `argument-hint` | N/A | `disable-model-invocation` / `user-invocable` | 保持 frontmatter 仅含 `name` + `description` |
 
 ---
 
@@ -167,3 +169,5 @@ Use Task tool with run_in_background for each review
 | 查看配置项详情 | [configuration.md →](configuration.md) |
 | 在 Codex 上安装 | [INSTALL-codex.md →](INSTALL-codex.md) |
 | 在 OpenCode 上安装 | [INSTALL-opencode.md →](INSTALL-opencode.md) |
+| 在 DeepSeek Harness 上安装 | [INSTALL-dsh.md →](INSTALL-dsh.md) |
+| DSH 工具映射 | [dsh-tools.md →](../skills/using-harness/references/dsh-tools.md) |

@@ -1,0 +1,63 @@
+checks:
+  - id: check.evidence
+    version: 1
+    kind: builtin
+    title: 证据位存在
+    description: >
+      框架内置检查：规范模型中的指定证据位必须存在且非空。规则可以直接引用
+      check.evidence@1，不需要外部 checker。
+
+  - id: check.design.security
+    version: 1
+    kind: review
+    title: 安全设计覆盖评审
+    description: >
+      评估 service-design 的安全规则。每个适用规则返回一个 finding，按
+      rule_id 与 check.design.security@1 关联。检查器可以是脚本、模型评审
+      或人工，契约不依赖具体实现。
+
+  - id: check.design.functional
+    version: 1
+    kind: review
+    title: 功能设计覆盖评审
+    description: >
+      评估 service-design 的功能设计规则。检查器需要返回每个规则自己的
+      finding，不得用一个汇总结论替代逐条规则结论。
+
+  - id: check.design.performance
+    version: 1
+    kind: review
+    title: 性能设计覆盖评审
+    description: >
+      评估 service-design 的性能设计规则。检查器返回逐规则 finding；证据位
+      来自 performance_design section。
+
+  - id: check.feature.functional
+    version: 1
+    kind: review
+    title: 特性设计功能覆盖评审
+    description: >
+      评估 feature-design 的功能与一致性规则。每个适用规则返回一个 finding，
+      按 rule_id 与 check.feature.functional@1 关联。
+
+  - id: check.e2e.functional
+    version: 1
+    kind: review
+    title: E2E 功能设计覆盖评审
+    description: >
+      评估 E2E 设计的功能场景、数据自包含和场景矩阵规则。
+
+  - id: check.e2e.performance
+    version: 1
+    kind: review
+    title: E2E 非功能性能覆盖评审
+    description: >
+      评估 E2E 设计的性能/非功能场景规则。
+
+  - id: check.requirements.functional
+    version: 1
+    kind: review
+    title: 需求功能质量评审
+    description: >
+      评估需求规格的问题、范围、AC 可测试性、约束和风险规则。
+

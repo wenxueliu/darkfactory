@@ -9,5 +9,6 @@ rules:
       - state_management
       - error_handling
       - security_design
+      - performance_design
       - unit_test_design
       - api_test_design

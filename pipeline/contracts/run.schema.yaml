@@ -1,0 +1,162 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://blacklight-factory.dev/schemas/run.schema.yaml
+title: PipelineRun（流水线实例）
+description: >
+  权威文件：knowledge/pipeline/runs/{INST}.yaml。逻辑实例 ID 与 DSH 引擎的
+  run_id 的映射；一次运行结束后不再改写，重跑创建 successor。
+  engine_run_id 在 start 时可能尚未产生，允许为 null，之后由调度器补齐。
+type: object
+required:
+  - schema_version
+  - instance_id
+  - engine
+  - template_id
+  - template_version
+  - stage
+  - status
+  - params
+  - started_at
+properties:
+  schema_version:
+    type: integer
+    const: 1
+  instance_id:
+    type: string
+    pattern: '^INST-(DESIGN|DEV|VERIFY|FIX|RELEASE|CHANGE)-[0-9]{8}-[0-9]{3}$'
+  engine:
+    type: string
+    const: dsh-sop
+  engine_run_id:
+    type: [string, "null"]
+    description: sop_run start 返回的 run id；启动阶段可为 null。
+  engine_status:
+    type: string
+    description: 引擎原始状态快照，仅用于排障。
+  template_id:
+    type: string
+  template_version:
+    type: integer
+    minimum: 1
+  stage:
+    type: string
+    enum: [design, dev, verify, fix, release, change]
+  status:
+    type: string
+    enum: [queued, running, paused, succeeded, failed, aborted, superseded]
+  requirement_id:
+    type: [string, "null"]
+    pattern: '^REQ-[0-9]{8}-[0-9]{3}$'
+    description: 单需求运行；发布/变更可改用 requirement_ids。
+  requirement_ids:
+    type: array
+    description: 发布等跨需求运行的完整清单。
+    items:
+      type: string
+      pattern: '^REQ-[0-9]{8}-[0-9]{3}$'
+  release_id:
+    type: [string, "null"]
+    pattern: '^REL-[0-9]{8}-[0-9]{3}$'
+  task_id:
+    type: [string, "null"]
+    description: stage=dev 时必填。
+  issue_id:
+    type: [string, "null"]
+    description: stage=fix 时必填。
+  change_id:
+    type: [string, "null"]
+    description: stage=change 或变更分支必填。
+  parent_instance_id:
+    type: [string, "null"]
+  input_instance_ids:
+    type: array
+    items:
+      type: string
+  supersedes:
+    type: [string, "null"]
+  params:
+    type: object
+    description: 启动时的参数快照；后续模板/需求变化不影响它。
+  git:
+    type: object
+    properties:
+      base_sha:
+        type: [string, "null"]
+      head_sha:
+        type: [string, "null"]
+      branch:
+        type: [string, "null"]
+    additionalProperties: true
+  outputs:
+    type: object
+    description: 关键产物路径或摘要，按任务 ID 分组。
+    additionalProperties: true
+  gate_results:
+    type: array
+    items:
+      $ref: "./common.schema.yaml#/$defs/gate_result"
+  task_states:
+    type: array
+    description: 引擎任务的最终状态，供调度器恢复。
+    items:
+      type: object
+      required: [task_id, status]
+      properties:
+        task_id:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, succeeded, failed, skipped, awaiting_human]
+        attempt:
+          type: integer
+      additionalProperties: true
+  error:
+    type: object
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+      evidence:
+        type: string
+    additionalProperties: true
+  started_at:
+    type: string
+    format: date-time
+  finished_at:
+    type: [string, "null"]
+    format: date-time
+  duration_seconds:
+    type: [number, "null"]
+    minimum: 0
+allOf:
+  - if:
+      properties:
+        stage:
+          enum: [design, verify]
+    then:
+      required: [requirement_id]
+  - if:
+      properties:
+        stage:
+          const: dev
+    then:
+      required: [task_id, requirement_id]
+  - if:
+      properties:
+        stage:
+          const: fix
+    then:
+      required: [issue_id, requirement_id]
+  - if:
+      properties:
+        stage:
+          const: release
+    then:
+      required: [release_id, requirement_ids]
+  - if:
+      properties:
+        stage:
+          const: change
+    then:
+      required: [change_id, requirement_id]
+additionalProperties: true

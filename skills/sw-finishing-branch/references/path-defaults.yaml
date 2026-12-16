@@ -9,7 +9,7 @@ paths:
     execution_root: knowledge/sw-plan-executor/notepads/{plan_name}
     plan: knowledge/plans/{plan_name}.md
     tasks: knowledge/tasks.yaml
-    worktree_registry: knowledge/sw-controller/worktree-registry.yaml
+    worktree_registry: knowledge/pipeline/worktree-registry.yaml
     tracker: knowledge/requirements-tracker.yaml
 
   artifact_targets:

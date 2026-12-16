@@ -3,6 +3,9 @@
 > 本文描述 v2 闭环的数据契约、命令、门禁和落地步骤。相关 Skill：
 > [`sw-traceability`](../skills/sw-traceability/SKILL.md) 与
 > [`sw-issue-manager`](../skills/sw-issue-manager/SKILL.md)。
+>
+> 目标架构（流程/能力/Profile/Rule Pack 解耦）和迁移路线见
+> [closed-loop-framework.md](closed-loop-framework.md)。
 
 ## 1. 目标
 
@@ -59,12 +62,12 @@ knowledge/
   └─ L1/L2 用例分片 + L3 e2e-cases.yaml（每条带 requirement_id + ac_ids）
        │
 执行（TDD）
-  └─ 每个测试登记 TC-*，执行后 trace.py record-run 带证据回写
+  └─ 每个测试登记 TC-*，执行后 closed_loop trace record-run 带证据回写
        │
 集成/浏览器测试
   └─ 失败 = 用例失败 或 漏测缺陷
        ├─ 已知问题/环境问题 → 有界循环修复
-       └─ 漏测/新行为 → issue.py new 受理
+       └─ 漏测/新行为 → closed_loop issue new 受理
        │
 缺陷修复（独立会话）
   └─ /sw-issue ISS-...
@@ -73,7 +76,7 @@ knowledge/
        └─ guard → close（写知识）
        │
 交付
-  └─ trace.py check + issue.py check → G5 → 发布
+  └─ closed_loop trace check + closed_loop issue check → G5 → 发布
 ```
 
 ### 3.1 需求 ↔ 用例
@@ -81,9 +84,9 @@ knowledge/
 用例声明需求，矩阵由脚本生成：
 
 ```bash
-python trace.py validate
-python trace.py derive --requirement REQ-20261213-001 --update-tracker
-python trace.py check --requirement REQ-20261213-001 --max-age-days 7
+python3 -m closed_loop trace validate
+python3 -m closed_loop trace derive --requirement REQ-20261213-001 --update-tracker
+python3 -m closed_loop trace check --requirement REQ-20261213-001 --max-age-days 7
 ```
 
 - L1/L2 的 `asset` 指向真实测试文件/Newman 集合；L3 的 `asset` 就是
@@ -96,14 +99,14 @@ python trace.py check --requirement REQ-20261213-001 --max-age-days 7
 问题必须挂在需求与 AC 上：
 
 ```bash
-python issue.py new --title "..." --requirement REQ-20261213-001 \
+python3 -m closed_loop issue new --title "..." --requirement REQ-20261213-001 \
   --service order-service --severity P1 --source iteration-test \
   --ac AC-4 --case TC-REQ-20261213-001-L2-006 \
   --evidence knowledge/issues/ISS-.../evidence/run.log
 ```
 
 - `ac_ids` 必须已存在于 `requirement.md`；缺 AC 说明需求不完整，先走
-  `sw-change-propagator` 补 AC，再挂用例。
+  `sw-change-propagator` 创建 CHG 补 AC，批准应用后再挂用例。
 - `escaped_from` 记录“本应由哪层拦住”，决定守卫加在哪层。
 - 指纹相同的第二次问题自动写 `recurrence_of`，触发守卫失效复盘，而不是
   再修一遍。
@@ -111,15 +114,15 @@ python issue.py new --title "..." --requirement REQ-20261213-001 \
 ### 3.3 问题 ↔ 守卫
 
 ```bash
-python issue.py triage --id ISS-... --escaped-from L2_API \
+python3 -m closed_loop issue triage --id ISS-... --escaped-from L2_API \
   --root-cause-class missing_branch_guard --component pricing \
   --error-class NegativeAmount --message "amount must be positive"
-python issue.py rca  --id ISS-... --summary "..." --evidence evidence/rca.md
-python issue.py fix  --id ISS-... --commit 9f2c1ab --summary "..." --evidence evidence/fix.log
-python issue.py guard --id ISS-... --case TC-REQ-20261213-001-L1-007 \
+python3 -m closed_loop issue rca  --id ISS-... --summary "..." --evidence evidence/rca.md
+python3 -m closed_loop issue fix  --id ISS-... --commit 9f2c1ab --summary "..." --evidence evidence/fix.log
+python3 -m closed_loop issue guard --id ISS-... --case TC-REQ-20261213-001-L1-007 \
   --fails-before evidence/guard-before.log \
   --passes-after  evidence/guard-after.log
-python issue.py close --id ISS-... --knowledge knowledge/lessons/2026-12-13-....md
+python3 -m closed_loop issue close --id ISS-... --knowledge knowledge/lessons/2026-12-13-....md
 ```
 
 `guard` 会同时：
@@ -146,19 +149,20 @@ knowledge/issues/{ISS}/session-context.md
 
 | 阶段 | 检查 | 命令 |
 |------|------|------|
-| 设计 | 每个 AC 至少一层用例；`e2e-cases.yaml` 通过校验 | `trace.py validate` + `derive` |
-| 执行 | 每个 active 用例有新鲜 PASS 证据；新测试已登记 | `trace.py check` |
-| 测试 | 无未分类失败；漏测已转 issue | `trace.py check` + `issue.py check` |
-| 交付 G5 | 三条不变量全部成立；无孤儿 AC/用例/守卫 | `trace.py check` + `trace.py orphans` |
+| 设计 | 每个 AC 至少一层用例；`e2e-cases.yaml` 通过校验 | `closed_loop trace validate` + `derive` |
+| 执行 | 每个 active 用例有新鲜 PASS 证据；新测试已登记 | `closed_loop trace check` |
+| 测试 | 无未分类失败；漏测已转 issue | `closed_loop trace check` + `closed_loop issue check` |
+| 交付 G5 | 三条不变量全部成立；无孤儿 AC/用例/守卫 | `closed_loop trace check` + `closed_loop trace orphans` |
 
 G5 不可人工跳过：追溯缺口只能补用例/补守卫，或把问题显式 `deferred` 并由
 人签字接受风险。
 
 ## 6. 知识库
 
-- 唯一语义检索源：`{project-root}/knowledge/base`，由
-  `graph-wiki setup --vault knowledge/base --project <root> --knowledge-pack software-knowledge`
-  初始化。
+- 唯一语义检索源：`{project-root}/knowledge/base`。`python package.py init`
+  默认安装 `graph-wiki-skills` 并执行
+  `graph-wiki setup --vault knowledge/base --project <root> --agent none --knowledge-pack software-knowledge`；
+  已有 vault 直接复用，`--no-knowledge-base` 才跳过。
 - 设计期 `sw-grill-docs` 先查知识库：命中且无冲突 → **备选答案**（带证据
   路径与置信度，请用户确认）；冲突 → CHALLENGE；无命中 → 问题。
 - 缺陷闭合时写结构化知识（含 `root_cause_class`、`guard_case`、
@@ -177,16 +181,16 @@ G5 不可人工跳过：追溯缺口只能补用例/补守卫，或把问题显�
 | 守卫缺口 | `guard_gaps` |
 | 漏测率（按需求/迭代聚合） | `issues[].escaped_from != none` |
 | 复发率 | `issues[].recurrence_of` 非空的比例 |
-| 汇总报告 | `trace.py metrics --write knowledge/reports/metrics.md` |
+| 汇总报告 | `closed_loop trace metrics --write knowledge/reports/metrics.md` |
 
 ## 8. 迁移一个已有项目
 
 1. 初始化工作区时创建 `knowledge/test-cases/`、`knowledge/issues/`、
    `knowledge/base/`。
-2. 用 `graph-wiki setup` 建立知识库；没有历史知识时先留空。
+2. `init` 默认已建立知识库；没有历史知识时保持空 vault 即可。
 3. 从现有设计文档/测试文件回填一次用例分片（L1/L2 指向真实文件，L3 迁到
    `e2e-cases.yaml`），历史 ID 放 `legacy_ids`。
-4. 运行 `trace.py validate`，修完引用错误后 `derive` 出第一份
+4. 运行 `closed_loop trace validate`，修完引用错误后 `derive` 出第一份
    `traceability.yaml`，确认 AC 覆盖缺口清单。
 5. 把缺口分配给补测任务；不要为了让门禁变绿而删 AC 或用例。
 
@@ -195,11 +199,11 @@ G5 不可人工跳过：追溯缺口只能补用例/补守卫，或把问题显�
 ### 9.1 结果文件导入
 
 ```bash
-python trace.py collect --requirement REQ-... --source junit \
+python3 -m closed_loop trace collect --requirement REQ-... --source junit \
   --path knowledge/requirements/REQ-.../test-artifacts/ --strict
-python trace.py collect --requirement REQ-... --source newman \
+python3 -m closed_loop trace collect --requirement REQ-... --source newman \
   --path <newman-report.json> --strict
-python trace.py collect --requirement REQ-... --source browser \
+python3 -m closed_loop trace collect --requirement REQ-... --source browser \
   --path knowledge/requirements/REQ-.../browser-e2e-results.yaml --strict
 ```
 
@@ -208,7 +212,7 @@ python trace.py collect --requirement REQ-... --source browser \
 - 未映射/歧义测试会列出；`--strict` 下直接失败，避免“没登记也算跑过”；
 - `--dry-run` 只预览不写回；
 - 每条采集到的 `fail` 会出现在 `failure_candidates` 中，并附带一条建议的
-  `issue.py new` 命令；脚本不自动建单，受理仍由人/控制器决定。
+  `closed_loop issue new` 命令；脚本不自动建单，受理仍由人/控制器决定。
 
 ### 9.2 守卫证据自动采集
 
@@ -216,7 +220,7 @@ python trace.py collect --requirement REQ-... --source browser \
 python guard_proof.py --issue ISS-... --case TC-... --fix-commit <sha> \
   --test-command "python -m pytest {file}::{method} -q" \
   [--require-failure-pattern "AssertionError"] --json
-python issue.py guard --id ISS-... --case TC-... --proof-json <proof.json>
+python3 -m closed_loop issue guard --id ISS-... --case TC-... --proof-json <proof.json>
 ```
 
 脚本在 `.worktree/` 下创建父提交和修复提交两个 detached worktree，把守卫用例
@@ -229,12 +233,12 @@ materialize 到父提交，分别在修前/修后执行，输出写入 `evidence
 
 ```bash
 # 按改动文件/服务/AC/层选最小回归集；开放缺陷的守卫总是被带上
-python trace.py select --requirement REQ-... \
+python3 -m closed_loop trace select --requirement REQ-... \
   --changed-file services/order-service/src/price.py --json \
   --command-template "pytest {file}::{method} -q"
 
 # 跨需求度量（可选 --check 卡阈值）
-python trace.py metrics --write knowledge/reports/metrics.md \
+python3 -m closed_loop trace metrics --write knowledge/reports/metrics.md \
   --check --min-ac-coverage 1.0 --max-open-issues 0 --min-guard-binding 1.0
 ```
 

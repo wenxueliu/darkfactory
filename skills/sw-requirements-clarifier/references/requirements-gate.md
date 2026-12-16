@@ -14,6 +14,8 @@
 | 判断层 | 本文件的 G1–G4 清单（需要语义判断，YAML 规则无法表达） | 本 Skill 逐项执行并给出证据 |
 
 机器层只做结构校验，**不能**替代判断层；判断层每一条都必须给出可复核的证据，不能只打勾。
+语义规则中已迁入 Rule Pack 的部分由 `requirements.functional@1` 作为权威检查定义；
+Rule Pack 与 Profile 的选择和校验由 `closed_loop validate-profile` 完成。
 
 ## 门禁清单
 

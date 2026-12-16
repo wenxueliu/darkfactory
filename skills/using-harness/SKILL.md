@@ -36,13 +36,16 @@ If AGENTS.md says "skip TDD for this project" and a skill says "always use TDD,"
 
 **In OpenCode:** Use the native `skill` tool. Skills are auto-discovered from registered skill paths. List with `skill` tool and load by name.
 
-**In other environments:** Check your platform's documentation for how skills are loaded. See `references/codex-tools.md` and `references/opencode-tools.md` for platform-specific tool mappings.
+**In DeepSeek Harness (DSH):** Use the `skill` tool with the skill name. DSH discovers project skills under `.agents/skills/` (shared with Codex) and user skills under `~/.agents/skills/`. Invoke a skill before following it; never read `SKILL.md` directly.
+
+**In other environments:** Check your platform's documentation for how skills are loaded. See `references/codex-tools.md`, `references/opencode-tools.md`, and `references/dsh-tools.md` for platform-specific tool mappings.
 
 ## Platform Adaptation
 
 Skills describe intent, not tool names. When you encounter a platform-specific reference:
 - Codex users: see `references/codex-tools.md`
 - OpenCode users: see `references/opencode-tools.md`
+- DSH users: see `references/dsh-tools.md`
 - All platforms: the AGENTS.md Platform Feature Matrix has the canonical adaptation rules
 
 # Using Harness Skills

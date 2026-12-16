@@ -68,7 +68,7 @@ python /path/to/harness/services/multiagents/package.py init \
 在你的项目根目录下创建工作区目录，随后新增两个配置文件：
 
 ```bash
-mkdir -p _context services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,sw-controller}
+mkdir -p _context services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,pipeline}
 ```
 
 **`_context/config.yaml`**（根据上面的回答调整）：
@@ -159,7 +159,7 @@ mkdir my-project && cd my-project
 git init
 
 # 创建基础目录；业务源码仓库放到 services/ 下
-mkdir -p services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,sw-controller}
+mkdir -p services knowledge/{patterns,decisions,lessons,contracts,domains,services,requirements,value-assessment,reviews,pipeline}
 mkdir -p skills
 ```
 
@@ -261,7 +261,7 @@ git clone git@github.com:org/web-frontend.git services/web-frontend
 mkdir -p services knowledge/{patterns,decisions,lessons,contracts,requirements,value-assessment}
 mkdir -p knowledge/{domains,services}
 mkdir -p knowledge/reviews
-mkdir -p knowledge/sw-controller
+mkdir -p knowledge/pipeline
 ```
 
 **`_context/config.yaml`**：
@@ -355,34 +355,39 @@ sw-controller 会跳过配置检查，用默认参数跑一个最短路径：
 
 ## 需求中途变化
 
-先按影响范围分类：
+需求变更统一通过 CHG（Change Request）记录，不直接改写已完成的下游产物。
 
-- `small`：只修改当前步骤；
-- `partial`：从最早受影响阶段开始，重新生成当前及后续阶段；
-- `large`：创建新需求，从需求澄清阶段重新开始。
-
-局部变更先生成变更包，不会立即修改 tracker：
+创建一条待审批的变更请求：
 
 ```bash
-python /path/to/harness/services/multiagents/change.py plan \
+python3 -m closed_loop change new \
   --project-root . \
-  --requirement-id REQ-001 \
-  --kind partial \
-  --current-phase service_design \
-  --change "新增权限校验"
+  --requirement REQ-20261216-001 \
+  --type scope_change \
+  --summary "新增权限校验" \
+  --evidence knowledge/designs/REQ-20261216-001/feature-design.md
 ```
 
-确认变更包中的阶段、revision 和内容 delta 后再应用：
+按 AC → 用例 → 任务 → Issue 计算影响闭包，写入 `impact.yaml` 后合并并校验：
 
 ```bash
-python /path/to/harness/services/multiagents/change.py apply \
+python3 -m closed_loop change assess \
   --project-root . \
-  --packet knowledge/changes/REQ-001/CHG-*/change-propagation.yaml \
-  --approve
+  --change CHG-20261216-001 \
+  --impact knowledge/changes/CHG-20261216-001/impact.yaml
 ```
 
-变更包会保留旧产物，标记 `superseded_by`，并阻止控制器继续消费旧版本。
-详见 [change-propagation.md](../skills/sw-change-propagator/references/change-propagation.md)。
+人工确认影响后记录批准；批准后的应用和验证由控制器/T6 执行：
+
+```bash
+python3 -m closed_loop change approve \
+  --project-root . \
+  --change CHG-20261216-001 \
+  --by tech-lead
+```
+
+应用使用 `python3 -m closed_loop control apply-change`，受影响阶段复跑后使用
+`verify-change`。详见 [change-propagation.md](../skills/sw-change-propagator/references/change-propagation.md)。
 
 ## 第一次使用后
 
@@ -410,7 +415,7 @@ python /path/to/harness/services/multiagents/change.py apply \
 
 **我遇到了问题：**
 - 检查 `knowledge/human-interventions.md` — 是否有阻塞升级
-- 检查 `knowledge/sw-controller/global-state.yaml` — 当前阶段和进度
+- 检查 `knowledge/pipeline/global-state.yaml` — 当前阶段和进度
 - 直接对 sw-controller 描述你的问题，它会自主诊断
 
 ---
@@ -436,7 +441,7 @@ python /path/to/harness/services/multiagents/change.py apply \
 | `knowledge/{decisions,patterns,lessons,contracts}/` | 全局 ADR、契约、跨仓库模式和经验 | sw-controller + 人工审核 |
 | `knowledge/domains/` | 业务领域级知识 | sw-controller（自动分类） |
 | `knowledge/services/` | 每个代码仓的 API、Schema、概览 | sw-knowledge-agent（自动生成） |
-| `knowledge/sw-controller/` | 编排状态、worktree 注册表 | sw-controller（自动） |
+| `knowledge/pipeline/` | 编排状态、worktree 注册表 | sw-controller（自动） |
 | `.worktree/` | 隔离开发环境 | 自动创建/销毁 |
 | `skills/` | Agent 技能定义（Claude Code） | 随黑灯工厂更新 |
 | `agents/` | Agent 独立 prompt 模板（Codex/OpenCode） | 随黑灯工厂更新 |

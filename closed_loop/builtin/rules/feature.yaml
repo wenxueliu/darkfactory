@@ -1,0 +1,46 @@
+rule_packs:
+  - id: feature.functional
+    version: 1
+    title: 特性设计功能基线
+    applies_to: [feature-design]
+    rules:
+      - id: FEATURE-DESIGN-OVERVIEW-01
+        statement: 特性总览必须给出可衡量的成功标准。
+        severity: error
+        evidence_slots: [feature_overview]
+        verify: [check.feature.functional@1]
+        guidance: 成功标准要有可观察的目标值，不能只写“提升体验”。
+      - id: FEATURE-DESIGN-IMPACT-01
+        statement: 服务影响分析必须覆盖全部受影响服务，并标明影响类型和风险等级。
+        severity: error
+        evidence_slots: [service_impact]
+        verify: [check.feature.functional@1]
+        guidance: 候选服务需由代码/需求证据确认，不能只依赖注册表。
+      - id: FEATURE-DESIGN-JOURNEY-01
+        statement: 用户旅程必须覆盖关键 happy path，并标注对应 AC 与涉及服务。
+        severity: error
+        evidence_slots: [user_journey]
+        verify: [check.feature.functional@1]
+        guidance: 没有用户交互的纯后端/数据管道场景可明确标注 N/A。
+      - id: FEATURE-DESIGN-CONTRACT-01
+        statement: 跨服务契约必须声明提供方、消费方、协议和错误语义。
+        severity: error
+        evidence_slots: [cross_service_contracts]
+        verify: [check.feature.functional@1]
+        guidance: 无跨仓库调用时明确标记 N/A，不留空白。
+      - id: FEATURE-DESIGN-DEPLOY-01
+        statement: 部署策略必须包含发布顺序、回滚方案和监控指标。
+        severity: error
+        evidence_slots: [deployment_strategy]
+        verify: [check.feature.functional@1]
+        guidance: 发布顺序需与服务依赖一致，回滚步骤必须可执行。
+      - id: FEATURE-DESIGN-OPEN-01
+        statement: 阻塞性开放问题必须在进入详细设计前解决或升级。
+        severity: error
+        evidence_slots: [open_questions]
+        verify: [check.feature.functional@1]
+      - id: FEATURE-DESIGN-REF-01
+        statement: 下游参考和设计边界必须明确。
+        severity: warning
+        evidence_slots: [downstream_references]
+        verify: [check.feature.functional@1]

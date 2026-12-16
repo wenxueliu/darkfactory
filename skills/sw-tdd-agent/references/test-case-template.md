@@ -264,7 +264,7 @@ right reason, register the case so gates can find it:
 2. Fill `requirement_id`, `ac_ids`, `service_id`, `layer`, and `asset`
    (`test_file` + `test_method` for L1; `collection` or `request_name` for L2).
 3. After the suite runs, record evidence:
-   `trace.py record-run --case {Case ID} --result pass --evidence {junit/log}`.
+   `closed_loop trace record-run --case {Case ID} --result pass --evidence {junit/log}`.
 4. If a defect drove this test, add `guards: [ISS-...]` and keep the issue
    open until `fails_before` is captured on the pre-fix commit.
 5. Never edit `knowledge/test-cases/index.yaml` or any generated report.

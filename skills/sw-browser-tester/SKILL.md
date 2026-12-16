@@ -166,7 +166,7 @@ and visual review status. Every `tests[]` entry carries `case_id`,
 `requirement_id`, and `ac_ids` copied from the structured case source.
 
 Import the result file instead of hand-writing each case:
-`trace.py collect --requirement {requirement_id} --source browser --path
+`closed_loop trace collect --requirement {requirement_id} --source browser --path
 knowledge/requirements/{requirement_id}/browser-e2e-results.yaml --strict`. Update only the browser E2E sub-status in the
 tracker. A failure that reveals a missed requirement is an issue candidate:
 file it with `sw-issue-manager` instead of retrying until green.

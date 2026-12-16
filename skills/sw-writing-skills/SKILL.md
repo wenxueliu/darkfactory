@@ -340,16 +340,17 @@ If you follow TDD for code, follow it for skills. It's the same discipline appli
 |---|---:|---|
 | `skill_request` | Yes | 要创建、修改或验证的 Skill 目标。 |
 | `skill_path` | Yes | Skill 目录及 `SKILL.md` 路径。 |
+| `validator` | No | Repo-root `skill_lint.py`; the deterministic contract check. |
 | `scenarios` | No | 真实触发场景、反例和基线行为。 |
 | `project_root` | No | 仓库根目录。 |
 
 ## External Dependency Metadata
 
-`metadata.external_dependencies` 为空。Skill 可独立通过本地测试、quick_validate 和人工/子代理场景验证；不依赖其他 Skill 的自报结果。
+`metadata.external_dependencies` 为空。Skill 可独立通过本地测试、仓库根 `skill_lint.py` 和人工/子代理场景验证；不依赖其他 Skill 的自报结果。
 
 ## Output Contract
 
-返回 `SKILL_READY`、`NEEDS_REVISION` 或 `BLOCKED`，包含 red baseline、修改文件、green 验证、契约字段、触发边界、引用资源和剩余风险。新/修改 Skill 必须通过 `quick_validate.py`。
+返回 `SKILL_READY`、`NEEDS_REVISION` 或 `BLOCKED`，包含 red baseline、修改文件、green 验证、契约字段、触发边界、引用资源和剩余风险。新/修改 Skill 必须通过 `python scripts/skill_lint.py --skill <name> --check-refs --strict`（从仓库根执行）。
 
 ## Acceptance Criteria
 

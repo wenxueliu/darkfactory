@@ -29,6 +29,6 @@ paths:
     plan_root: knowledge/plans
     plan: knowledge/plans/{plan_name}.md
     tasks: knowledge/tasks.yaml
-    worktree_registry: knowledge/sw-controller/worktree-registry.yaml
+    worktree_registry: knowledge/pipeline/worktree-registry.yaml
     dependencies: knowledge/requirements/{requirement_id}/dependencies.json
     tracker: knowledge/requirements-tracker.yaml

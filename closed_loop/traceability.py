@@ -29,7 +29,7 @@ from typing import Any, Iterable
 try:
     import yaml
 except ImportError as exc:  # pragma: no cover - depends on install environment
-    raise RuntimeError("trace.py requires PyYAML >= 6.0") from exc
+    raise RuntimeError("closed_loop trace requires PyYAML >= 6.0") from exc
 
 
 SCHEMA_VERSION = 1
@@ -1138,7 +1138,7 @@ def cmd_collect(project_root: Path, requirement: str, source: str, target: str,
                 "ac_ids": case.get("ac_ids") or [],
                 "evidence": report["file"],
                 "suggested_command": (
-                    f"issue.py new --title ... --requirement {case.get('requirement_id')} "
+                    f"python3 -m closed_loop issue new --title ... --requirement {case.get('requirement_id')} "
                     f"--service {case.get('service_id')} --severity P1 "
                     f"--source iteration-test "
                     f"--case {item['case_id']} --evidence {report['file']}"
@@ -1578,7 +1578,7 @@ def cmd_orphans(project_root: Path) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="trace.py",
+    parser = argparse.ArgumentParser(prog="python3 -m closed_loop trace",
                                      description="Requirement ↔ AC ↔ case traceability")
     parser.add_argument("--project-root", type=Path, default=Path("."))
     sub = parser.add_subparsers(dest="command", required=True)

@@ -7,3 +7,17 @@ resources:
   template: ../../../feature-design-template.md
   gate: gate.yaml
   validator: validator.yaml
+
+evidence_slots:
+  - feature_overview
+  - service_impact
+  - user_journey
+  - page_design
+  - service_interactions
+  - cross_service_contracts
+  - deployment_strategy
+  - open_questions
+  - downstream_references
+
+rule_packs:
+  - feature.functional@1

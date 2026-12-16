@@ -170,20 +170,19 @@ requirements:
       delivery:           { status: pending, artifacts: [], completed_at: null }
 ```
 
-### 需求变更传播
+### 需求变更管理
 
 需求进入设计、拆分或执行阶段后，不能直接覆盖已完成的下游产物。由
-`sw-change-propagator` 生成 `knowledge/changes/{requirement_id}/{change_id}/`
-变更包：
+`sw-change-propagator` 创建和评估 `knowledge/changes/{CHG}.yaml`：
 
-- `small`：只修改当前步骤，不传播 revision；
-- `partial`：从最早受影响阶段开始，生成当前及后续阶段的 revision 和
-  `phase-deltas/*.md`，并将旧阶段标记为 `change_requested`；
-- `large`：创建新需求，从 `ideation` 重新开始，原需求保持历史状态。
+- 变更类型、摘要、证据和 ownership 由 `change new` 记录；
+- 影响闭包覆盖 affected AC、用例、任务、Issue、设计与服务；
+- 每个受影响的 task/case/issue 都有 disposition，批准前必须校验闭包完整；
+- 人工批准后由 `control apply-change` 应用 revision 和处置，
+  受影响的阶段重跑并通过门禁后由 `control verify-change` 关闭。
 
-应用变更后，受影响阶段增加 `previous_status`、`revision`、
-`superseded_by` 和 `change_packet`。控制器在目标 revision 和阶段门禁通过前，
-不得继续向后推进。
+旧的 phase tracker `small/partial/large` 与 `phase-deltas` 变更包不再使用。
+`requirements-tracker.yaml` 只保留阶段摘要，变更事实以 CHG 文件为准。
 
 ### 与 harness_framework 的协作
 

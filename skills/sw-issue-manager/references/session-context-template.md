@@ -1,6 +1,6 @@
 # 独立修复会话上下文模板 (Session Context Template)
 
-`issue.py` 在受理和每次状态转换时生成/刷新
+`closed_loop issue` 在受理和每次状态转换时生成/刷新
 `knowledge/issues/{issue_id}/session-context.md`。独立会话只读这一份文件，
 不依赖上报会话的聊天记录。
 
@@ -45,7 +45,7 @@ fingerprint / escaped_from / root_cause_class
 - [ ] 最小修复提交，附验证证据
 - [ ] 最低层守卫用例，绑定本 issue
 - [ ] fails_before（修前红）与 passes_after（修后绿）
-- [ ] trace.py record-run 记录执行结果
+- [ ] closed_loop trace record-run 记录执行结果
 - [ ] 1 条结构化知识（含 root_cause_class 与 guard_case）
 
 ## 6. 禁止

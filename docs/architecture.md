@@ -63,7 +63,7 @@ sw-controller (Intent Gate + Phase Transition + 委派纪律 — 只协调，不
   │
   └── [基础设施层 — Infrastructure]
         sw-setup (模块安装配置)
-        sw-change-propagator (需求变更传播 — revision + 下游阶段重生成)
+        sw-change-propagator (需求变更请求 — CHG + 影响闭包 + dispositions)
         sw-knowledge-agent (REVIVED: 知识库管理)
         sw-systematic-debugging (系统化调试)
         sw-verification-before-completion (完成前验证)
@@ -93,21 +93,17 @@ sw-controller (Intent Gate + Phase Transition + 委派纪律 — 只协调，不
 | **test (测试)** | `requirements/{id}/integration-test-plan.md`, `requirements/{id}/test-results.yaml`, `requirements/{id}/browser-e2e-results.yaml`, `requirements/{id}/traceability.yaml` | all IT PASS + all browser E2E PASS + traceability `check` PASS | sw-controller |
 | **delivery (交付)** | `delivery-checklist.md`, `release-notes-template.md` | `delivery-acceptance-gate.md` | sw-delivery-manager |
 
-## 需求变更传播
+## 需求变更
 
-需求变更不是普通的“继续执行”。控制器先委托
-`sw-change-propagator` 判断变更规模：
+需求变更由 `sw-change-propagator` 形成 CHG（Change Request），不直接覆盖已完成的下游产物：
 
-```text
-small   → 当前步骤直接调整
-partial → 最早受影响阶段 → 后续阶段全部生成新 revision
-large   → 新建需求 → ideation 重新开始
-```
+- 创建 `knowledge/changes/{CHG}.yaml`，记录变更类型、摘要和人可核验的证据；
+- 沿 AC → 用例 → 任务 → Issue 计算影响闭包，写入 `affected` 和 `dispositions`；
+- 人工批准后，控制器/T6 调用 `control apply-change` 应用 revision、任务和用例处置；
+- 受影响阶段重新执行并通过门禁后，调用 `control verify-change` 关闭变更；
+- 新 AC 与退役 AC 分别记录在 `new_acs` 和 `retired_acs`，不物理删除历史对象。
 
-局部变更先写入 `knowledge/changes/{requirement_id}/{change_id}/`，其中包含
-`change-propagation.yaml` 和每个受影响阶段的 `phase-deltas/*.md`。审批应用后，
-tracker 为旧阶段记录 `previous_status`、`superseded_by`、`change_packet` 和目标
-`revision`；控制器在目标 revision 和门禁完成前不得继续向后推进。
+旧的阶段级 `change_requested`、`phase-deltas` 和阶段变更包模型已删除。
 
 ## 发行与安装
 
@@ -117,7 +113,9 @@ tracker 为旧阶段记录 `previous_status`、`superseded_by`、`change_packet`
 build → publish(local/remote Git) → download → install(project/user) → init
 ```
 
-包内包含清单、SHA-256 校验、skills、hooks、平台插件和 Agent 初始化入口。
+包内包含清单、SHA-256 校验、skills、hooks、平台插件、document_contracts 机器层、
+scripts 工具和 Agent 初始化入口。安装目标平台为 Claude Code（`.claude/skills/`）、
+Codex 与 DeepSeek Harness（共用 `.agents/skills/`）、OpenCode（插件 + `skills/`）。
 详细命令见 [package-lifecycle.md](package-lifecycle.md)。
 
 知识库在所有阶段持续维护：ADR 在 `knowledge/decisions/`、模式在 `knowledge/patterns/`、经验教训在 `knowledge/lessons/`。
@@ -216,7 +214,7 @@ multiagents/
 │   ├── sw-media-interpreter/ # Media file interpreter (NEW — Multimodal Looker)
 │   ├── sw-multi-agent-consultation/ # Multi-AI peer-PK debate orchestrator
 │   ├── sw-setup/            # Module installation + package lifecycle
-│   ├── sw-change-propagator/ # Requirement change propagation
+│   ├── sw-change-propagator/ # Change request assessment (CHG)
 │   ├── sw-knowledge-agent/  # Knowledge base management
 │   ├── sw-systematic-debugging/ # Systematic debugging
 │   ├── sw-verification-before-completion/ # Pre-completion verification
@@ -285,5 +283,7 @@ knowledge/                        # Project knowledge + cross-agent workflow sta
 | 查看配置项详情 | [configuration.md →](configuration.md) |
 | 深入了解知识库 | [knowledge-base.md →](knowledge-base.md) |
 | 多平台技能开发 | [multi-platform.md →](multi-platform.md) |
+| 技能确定性内容脚本化 | [scriptability.md →](scriptability.md) |
 | Works 动态路由目标架构 | [works-routing-target-architecture.md →](works-routing-target-architecture.md) |
 | 需求-用例-缺陷闭环 | [closed-loop.md →](closed-loop.md) |
+| 五段式流水线（设计、开发、集成、修复、发布） | [pipeline/README.md →](../pipeline/README.md) |

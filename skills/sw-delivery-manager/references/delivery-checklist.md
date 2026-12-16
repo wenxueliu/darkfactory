@@ -21,7 +21,7 @@
 - [ ] 代码审查通过（logic + security + performance review: 0 P0, 0 P1）
 - [ ] 单元测试 + API 测试全部 PASS
 - [ ] 集成测试全部 PASS
-- [ ] 需求-AC-用例追溯 PASS（`trace.py check`），无孤儿 AC/用例
+- [ ] 需求-AC-用例追溯 PASS（`closed_loop trace check`），无孤儿 AC/用例
 - [ ] 已闭合缺陷均绑定守卫，`fails_before/passes_after` 证据齐全
 - [ ] 代码覆盖率 ≥ 目标值（默认 80%）
 - [ ] 无未解决的 TODO/FIXME（或已记录在 TODOS.md）
