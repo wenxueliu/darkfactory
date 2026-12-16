@@ -1,0 +1,158 @@
+apiVersion: closed_loop.flow/v1
+kind: Flow
+id: sw-change
+version: 1
+title: sw-change
+description: '评审一个变更请求，计算需求/设计/任务/用例/Issue 的影响闭包，人工批准后 升 revision、更新文档、冻结/暂停/刷新任务与用例，验证受影响阶段，最后 把 CHG 置为 verified 并清除 change_open。
+
+  '
+stage: change
+owner: change.assess@1
+consumes:
+- CHG-*（proposed）
+- REQ-* / TASK-* / TC-* / ISS-*
+produces:
+- 更新后的 requirement.yaml / 设计文档
+- tasks/*.yaml（successor / refresh）
+- test-cases/*.yaml（refresh / retire）
+- changes/{CHG}.yaml（verified）
+gates:
+- G1
+- G2
+- G3
+- CHANGE
+human_gates:
+- change.approval
+params:
+  type: object
+  required:
+  - instance_id
+  - change_id
+  properties:
+    instance_id:
+      type: string
+      pattern: ^INST-CHANGE-[0-9]{8}-[0-9]{3}$
+    change_id:
+      type: string
+      pattern: ^CHG-[0-9]{8}-[0-9]{3}$
+    dry_run:
+      type: boolean
+      default: false
+nodes:
+- id: load
+  title: 加载变更请求
+  instruction: "读取 knowledge/changes/{change_id}.yaml 与关联需求/任务/用例/Issue。\n1. 校验 CHG 存在且 status in [proposed, approved]；已 verified/rejected\n   则写 blockers，由 load-check 阻止。\n2. 校验 requirement_id/affected 初判、证据、提出人；缺证据则写入\n   blockers。\n3. 写 knowledge/pipeline/runs/{instance_id}.yaml：stage=change、\n   status=running、change_id、requirement_id、params 快照。\n4. 写 knowledge/pipeline/active/change.json：instance_id、change_id、\n   requirement_id；gate 检查从这里读。\n返回 YAML：status、change、requirement、blockers[]。\n禁止：在 load 阶段改任何文档或任务。\n"
+  output: knowledge/pipeline/runs/{{instance_id}}.yaml
+  retry:
+    max_attempts: 1
+- id: load-check
+  title: 校验变更入口
+  needs:
+  - load
+  max_returns: 2
+  checks:
+  - kind: command
+    run: python3 -m closed_loop control check-preconditions --stage change --context knowledge/pipeline/active/change.json
+    on_fail:
+      target: load
+      reason: CHG 已闭合/拒绝，或缺少证据/需求关联。
+- id: assess
+  title: 计算影响闭包
+  instruction: "使用 {{capability:change.assess@1}} 做影响分析：\n1. 从 CHG 的 AC/设计出发，沿 TC → TASK → ISS → REL 求闭包。\n2. 对每个受影响实体判定处置：\n   - done + 不受影响 → freeze/noop；\n   - running + 小改 → pause + refresh（恢复同一任务）；\n   - running + 大改 → pause + invalidate + successor；\n   - ready → refresh；大改则 successor；\n   - case → refresh / retire / noop；\n   - issue → 关联 change_id，不重开。\n3. 把完整 affected、dispositions[]（含 sequence）、revision_after\n   写回 CHG；不要只写初判。\n4. 标出需要复跑的阶段（design/dev/verify）和实例。\n返回 YAML：status、impact、dispositions[]、rerun_stages[]。\n禁止：漏掉间接依赖；把“没查到”当成“不受影响”；自动做语义决策。\n"
+  capabilities:
+  - change.assess@1
+  needs:
+  - load-check
+  output: knowledge/changes/{{change_id}}.yaml
+  retry:
+    max_attempts: 1
+- id: approve
+  title: 变更批准（人工）
+  instruction: '向人展示：变更摘要、问题与答案、影响闭包、处置矩阵、需要复跑的阶段、
+
+    风险与工作量。
+
+    获得批准后写 CHG.approvals 追加 {by, decision=approved, reason, at}，
+
+    status=approved；拒绝则 status=rejected 并停止。
+
+    返回 YAML：status、approvals、decision。
+
+    禁止：代替人批准；只批准“文字变化”却漏掉任务/用例影响。
+
+    '
+  needs:
+  - assess
+  output: knowledge/changes/{{change_id}}.yaml
+  human: true
+  retry:
+    max_attempts: 1
+- id: apply
+  title: 应用需求/设计变更
+  instruction: "使用 closed_loop control apply-change（或等价的确定性脚本）：\n1. requirement.revision+1；更新 requirement.md 的 AC 表和\n   requirement.yaml 的 AC revision/status；change_open=true。\n2. 增量更新受影响设计文档；保留历史结论。\n3. 执行 dispositions：freeze/pause/invalidate/refresh/supersede；\n   successor 任务写 links.supersedes。\n4. 按处置刷新用例：受影响用例 revision+1、last_run.ac_revision(s) 置旧、\n   status=stale；AC 删除则 retired（写理由）；不物理删除。\n5. 重建 tasks/index.yaml、test-cases/index.yaml、traceability.yaml。\n6. 幂等：同 (change_id, entity_type, entity_id, sequence) 重复执行 no-op。\n返回 YAML：status、revision、changed_entities[]、successors[]。\n禁止：改写已完成任务的历史字段；删除失败用例；漏掉用例刷新。\n"
+  needs:
+  - approve
+  output: knowledge/changes/{{change_id}}.yaml
+- id: apply-check
+  title: 校验处置落盘
+  needs:
+  - apply
+  max_returns: 2
+  checks:
+  - kind: command
+    run: python3 -m closed_loop control check-change-apply --context knowledge/pipeline/active/change.json
+    on_fail:
+      target: apply
+      reason: 处置未全部落盘或仍有 pending disposition；补齐后重跑。
+- id: refresh
+  title: 刷新调度与就绪队列
+  instruction: "1. 按新的 tasks/index.yaml 重建 dispatch-manifest 和 service_queues。\n2. 被 pause 的服务队列只暂停受影响服务；其他服务继续。\n3. 为 successor 任务分配 ready/proposed 状态；未受影响任务不动。\n4. 把 CHG.status=applying，dispositions 中标为 done 的保留，pending 的\n   列出。\n返回 YAML：status、queues、ready_task_ids[]、pending[]。\n"
+  needs:
+  - apply-check
+  output: knowledge/pipeline/dispatch-manifest.yaml
+  retry:
+    max_attempts: 1
+- id: verify
+  title: 验证受影响阶段
+  instruction: "1. 读取 assess 的 rerun_stages：需要复跑的，由调度器启动 T1/T2/T3；\n   本任务只检查已有实例的最新 gate 结果是否新鲜。\n2. 若仍有阶段未复跑或 gate 未 PASS：返回 NEEDS_RERUN，列出需启动的\n   阶段和实例；不要把 CHG 置 verified。\n3. 全部受影响阶段 PASS 且 traceability 覆盖恢复后，调用\n   `python3 -m closed_loop control verify-change --change {change_id}\n   --instance {instance_id}`；由命令写 verified_at 并清\n   requirement.change_open，不要手写。\n返回 YAML：status、rerun[]、verified、evidence[]。\n禁止：跳过复跑直接 verified；用旧 gate 结果冒充新鲜证据。\n"
+  needs:
+  - refresh
+  output: knowledge/changes/{{change_id}}.yaml
+- id: gate
+  title: 变更闭合门禁
+  needs:
+  - apply
+  - refresh
+  - verify
+  max_returns: 2
+  checks:
+  - kind: command
+    run: python3 -m closed_loop control gate --gate CHANGE --context knowledge/pipeline/active/change.json
+    on_fail:
+      target: apply
+      reason: 处置未完成、revision 不一致或 CHG 未 verified。
+  - kind: judgment
+    rubric: '独立复核变更闭合：影响闭包完整；done 任务冻结、running 正确暂停/ 失效、ready 已刷新、用例已刷新且未删除；CHG 有批准和 verified_at； requirement.change_open=false；受影响阶段证据新鲜。
+
+      '
+    causes:
+    - id: impact-gap
+      when: 影响闭包漏项或处置与矩阵不符
+      target: apply
+    - id: verify-gap
+      when: 受影响阶段未复跑或证据不新鲜
+      target: verify
+- id: finalize
+  title: 记录变更闭合
+  instruction: '读取 gate 结果，写 runs/{instance_id}.yaml 的 gate_results；
+
+    把 CHG.applied_instances 追加本实例；返回变更摘要：
+
+    改了哪些 AC、冻结/刷新/新建了哪些任务、刷新了哪些用例、哪些阶段复跑。
+
+    返回 YAML：status、gate、summary、next_action。
+
+    '
+  needs:
+  - gate
+  output: knowledge/pipeline/runs/{{instance_id}}.yaml

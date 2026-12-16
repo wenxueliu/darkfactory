@@ -190,7 +190,20 @@ def load_capabilities(path: str | Path) -> dict[str, CapabilityContract]:
 
 
 def _parse_node(raw: Mapping[str, Any], source: Path) -> WorkflowNode:
-    allowed = {"id", "uses", "needs", "with"}
+    allowed = {
+        "id",
+        "uses",
+        "needs",
+        "with",
+        "title",
+        "instruction",
+        "capabilities",
+        "output",
+        "human",
+        "retry",
+        "checks",
+        "max_returns",
+    }
     unknown = set(raw) - allowed
     if unknown:
         raise DefinitionError(
@@ -199,16 +212,80 @@ def _parse_node(raw: Mapping[str, Any], source: Path) -> WorkflowNode:
     identifier = _required_string(raw, "id", source)
     if not ID_PATTERN.match(identifier):
         raise DefinitionError(f"{source}: node id must match {ID_PATTERN.pattern}")
-    uses = _required_string(raw, "uses", source)
-    uses = _validate_ref(uses, "uses", source)
+    uses = _optional_string(raw, "uses", source)
+    if uses:
+        uses = _validate_ref(uses, "uses", source)
+    capabilities = _string_list(raw.get("capabilities"), "capabilities", source)
+    for capability in capabilities:
+        _validate_ref(capability, "capabilities", source)
     needs = _string_list(raw.get("needs"), "needs", source)
     if "with" in raw and raw["with"] is not None and not isinstance(raw["with"], Mapping):
         raise DefinitionError(f"{source}: with must be a mapping")
     inputs = dict(raw.get("with") or {})
-    return WorkflowNode(id=identifier, uses=uses, needs=needs, inputs=inputs)
+    title = _optional_string(raw, "title", source)
+    instruction = _optional_string(raw, "instruction", source)
+    output_value = raw.get("output")
+    if output_value is not None and not isinstance(output_value, str):
+        raise DefinitionError(f"{source}: output must be a string")
+    output = output_value or None
+    human = raw.get("human", False)
+    if not isinstance(human, bool):
+        raise DefinitionError(f"{source}: human must be a boolean")
+    retry = _optional_mapping(raw, "retry", source)
+    raw_checks = raw.get("checks")
+    checks: list[Mapping[str, Any]] = []
+    if raw_checks is not None:
+        if not isinstance(raw_checks, list):
+            raise DefinitionError(f"{source}: checks must be a list")
+        for index, check in enumerate(raw_checks):
+            if not isinstance(check, Mapping):
+                raise DefinitionError(f"{source}: checks[{index}] must be a mapping")
+            check_kind = check.get("kind")
+            if check_kind not in {"command", "judgment"}:
+                raise DefinitionError(
+                    f"{source}: checks[{index}].kind must be command or judgment"
+                )
+            if check_kind == "command" and not isinstance(check.get("run"), str):
+                raise DefinitionError(f"{source}: command check requires run")
+            if check_kind == "judgment" and not isinstance(
+                check.get("rubric"), str
+            ):
+                raise DefinitionError(f"{source}: judgment check requires rubric")
+            checks.append(dict(check))
+    max_returns = raw.get("max_returns")
+    if max_returns is not None and (
+        isinstance(max_returns, bool) or not isinstance(max_returns, int) or max_returns < 1
+    ):
+        raise DefinitionError(f"{source}: max_returns must be a positive integer")
+    if not uses and not capabilities and not instruction and not checks:
+        raise DefinitionError(
+            f"{source}: node {identifier} needs uses, capabilities, instruction, or checks"
+        )
+    return WorkflowNode(
+        id=identifier,
+        uses=uses,
+        needs=needs,
+        inputs=inputs,
+        title=title,
+        instruction=instruction,
+        capabilities=capabilities,
+        output=output,
+        human=human,
+        retry=retry,
+        checks=tuple(checks),
+        max_returns=max_returns,
+    )
 
 
 def _parse_workflow(raw: Mapping[str, Any], source: Path) -> Workflow:
+    api_version = raw.get("apiVersion")
+    if api_version is not None and api_version != "closed_loop.flow/v1":
+        raise DefinitionError(
+            f"{source}: apiVersion must be closed_loop.flow/v1, got {api_version!r}"
+        )
+    kind = raw.get("kind")
+    if kind is not None and kind != "Flow":
+        raise DefinitionError(f"{source}: kind must be Flow, got {kind!r}")
     identifier = _required_string(raw, "id", source)
     if not ID_PATTERN.match(identifier):
         raise DefinitionError(f"{source}: workflow id must match {ID_PATTERN.pattern}")
@@ -226,11 +303,22 @@ def _parse_workflow(raw: Mapping[str, Any], source: Path) -> Workflow:
             raise DefinitionError(f"{source}: duplicate workflow node id {node.id}")
         seen.add(node.id)
         nodes.append(node)
+    owner = _optional_string(raw, "owner", source)
+    if owner:
+        _validate_ref(owner, "owner", source)
     return Workflow(
         id=identifier,
         version=version,
         title=_optional_string(raw, "title", source, default=identifier),
         nodes=tuple(nodes),
+        description=_optional_string(raw, "description", source),
+        stage=_optional_string(raw, "stage", source),
+        owner=owner,
+        consumes=_string_list(raw.get("consumes"), "consumes", source),
+        produces=_string_list(raw.get("produces"), "produces", source),
+        gates=_string_list(raw.get("gates"), "gates", source),
+        human_gates=_string_list(raw.get("human_gates"), "human_gates", source),
+        params=_optional_mapping(raw, "params", source),
     )
 
 

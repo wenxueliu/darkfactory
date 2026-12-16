@@ -1,5 +1,7 @@
 name: sw-develop
-description: T2 开发：读任务→实现→审查→UT/API/UI→提交→G2
+description: '读取一个 TASK，完成 TDD 实现、lint、四路审查、UT、按需 API/UI 测试、 commit，并回写任务/用例/证据；产出 G2。
+
+  '
 tasks:
 - id: load
   do: "【sw-develop/load】加载任务并校验可执行性\n\n读取 knowledge/tasks/{task_id}.yaml 及其需求/设计/用例引用。\n必须全部满足才继续：\n1. task.status in [ready, paused]；paused 时必须带 change_id 或人工恢复记录。\n2. task.validity=valid；stale/invalidated 直接 BLOCKED。\n3. 任务所属服务没有其他 running 任务（读 knowledge/pipeline/locks.yaml\n   与 runs/*.yaml；锁过期或缺失时以 tasks/index.yaml 为准）；\n   通过后占用服务锁，run 结束（成功/失败/暂停）由 finalize 或调度器释放。\n4. requirement.revision 与 task 生成时一致；否则写入 blockers 并建议开 CHG。\n5. 任务有 ac_ids、definition_of_done、test_bindings、allowed_paths。\n6. 从 knowledge/pipeline/worktree-registry.yaml 找到任务条目：\n   创建或占用 worktree，写 status=active、branch、assigned_instance；\n   没有 worktree 时在主工作树执行并记录 mode=main。\n写 runs/{instance_id}.yaml：stage=dev、task_id、status=running。\n写 knowledge/pipeline/active/dev.json：instance_id、task_id、\nrequirement_id、service_id、requirement_revision；gate 检查从这里读。\n把 task 状态置 running、started_at、instance_ids 追加（只追加）。\n返回 YAML：status、task、requirement_revision、service_lock、blockers[]。\n禁止：绕过锁；自动修复 stale 任务；猜测缺失的设计。\n\n运行参数从 `input.params`\
@@ -21,6 +23,7 @@ tasks:
       target: load
   depends_on:
   - load
+  max_returns: 2
 - id: context
   do: "【sw-develop/context】定位代码与上下文预算\n\n使用 sw-codebase-explorer 做精确检索，不读整仓。\n1. 从 allowed_paths、设计文档、AC 出发，定位目标文件、调用链、\n   相关测试、数据模型、契约文件。\n2. 检查 test_bindings 指向的测试/集合是否真实存在；不存在则记录缺口。\n3. 输出 changed_files 预估；超过 task.context_budget.max_files 或\n   预估变更行 > 400 时，把 task.status=paused、\n   pause_reason=context_over_budget 写回，返回 NEEDS_CONTEXT，\n   建议拆分任务，不要硬做。\n4. 识别可复用 API/组件，记录复用点，避免重复实现。\n返回 YAML：status、files[]、call_chain[]、reuse[]、estimated_files、\nestimated_lines、context_risk。\n禁止：全仓扫描；读取与任务无关的服务；修改代码。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
   depends_on:
@@ -191,6 +194,7 @@ tasks:
   - api
   - ui
   - commit
+  max_returns: 2
 - id: finalize
   do: '【sw-develop/finalize】记录 G2 并完成任务
 

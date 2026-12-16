@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import heapq
+import re
 from typing import Iterable, Mapping
 
 from .errors import FlowValidationError
@@ -13,6 +14,9 @@ from .models import (
     Workflow,
     WorkflowNode,
 )
+
+
+TOKEN_PATTERN = re.compile(r"\{\{capability:([a-z][a-z0-9_.-]*)@([0-9]+)\}\}")
 
 
 def capability_bindings(
@@ -72,22 +76,56 @@ def validate_workflow(
         node_ids.add(node.id)
 
     for node in workflow.nodes:
-        if node.uses not in capabilities:
-            problems.append(
-                ValidationProblem(
-                    "unknown_capability",
-                    f"节点 {node.id} 引用了未注册的能力契约 {node.uses}",
-                    node_id=node.id,
+        refs = []
+        if node.uses:
+            refs.append(node.uses)
+        for ref in node.capabilities:
+            if ref not in refs:
+                refs.append(ref)
+        for ref in refs:
+            if ref not in capabilities:
+                problems.append(
+                    ValidationProblem(
+                        "unknown_capability",
+                        f"节点 {node.id} 引用了未注册的能力契约 {ref}",
+                        node_id=node.id,
+                    )
                 )
-            )
-        elif node.uses not in grouped_bindings:
-            problems.append(
-                ValidationProblem(
-                    "missing_binding",
-                    f"节点 {node.id} 的能力 {node.uses} 没有可用绑定",
-                    node_id=node.id,
+            elif ref not in grouped_bindings:
+                problems.append(
+                    ValidationProblem(
+                        "missing_binding",
+                        f"节点 {node.id} 的能力 {ref} 没有可用绑定",
+                        node_id=node.id,
+                    )
                 )
-            )
+        declared = set(refs)
+        for match in TOKEN_PATTERN.finditer(node.instruction):
+            ref = f"{match.group(1)}@{match.group(2)}"
+            if ref not in declared:
+                problems.append(
+                    ValidationProblem(
+                        "undeclared_capability",
+                        f"节点 {node.id} 的 instruction 引用了未在 capabilities 声明的能力 {ref}",
+                        node_id=node.id,
+                    )
+                )
+                if ref not in capabilities:
+                    problems.append(
+                        ValidationProblem(
+                            "unknown_capability",
+                            f"节点 {node.id} 引用了未注册的能力契约 {ref}",
+                            node_id=node.id,
+                        )
+                    )
+                elif ref not in grouped_bindings:
+                    problems.append(
+                        ValidationProblem(
+                            "missing_binding",
+                            f"节点 {node.id} 的能力 {ref} 没有可用绑定",
+                            node_id=node.id,
+                        )
+                    )
         for dependency in node.needs:
             if dependency not in node_ids:
                 problems.append(

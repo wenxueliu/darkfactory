@@ -45,7 +45,7 @@ def test_every_capability_has_a_skill_binding_that_exists() -> None:
 def test_pipeline_templates_and_policy_use_capabilities_not_skill_names() -> None:
     skills = _skill_names()
     texts = [
-        *(path.read_text(encoding="utf-8") for path in (ROOT / "pipeline" / "templates").glob("*.yaml")),
+        *(path.read_text(encoding="utf-8") for path in (ROOT / "pipeline" / "flows").glob("*.yaml")),
         (ROOT / "pipeline" / "policy.yaml").read_text(encoding="utf-8"),
     ]
     for text in texts:
@@ -77,7 +77,7 @@ def test_exporter_resolves_capability_tokens(tmp_path: Path) -> None:
     completed = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "pipeline" / "export_dsh_templates.py"),
+            str(ROOT / "pipeline" / "adapters" / "dsh.py"),
             "--root",
             str(ROOT),
             "--output",

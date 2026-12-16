@@ -1,5 +1,7 @@
 name: sw-fix
-description: T4 Issue 修复：复现→根因→修复→守卫→回归→G4
+description: '复现一个 Issue，确认根因，做最小修复，绑定守卫用例，跑最小回归， 直到失败用例通过并闭合 Issue。
+
+  '
 tasks:
 - id: load
   do: "【sw-fix/load】加载独立修复上下文\n\n只读取 knowledge/issues/{issue_id}/session-context.md 和 issue.yaml。\n校验：\n1. Issue 未闭合；已闭合则写 NOOP 并正常结束。\n2. 关联需求/AC/用例存在；ac_ids 为空时写入 blockers，并提示先开 CHG\n   补 AC（不允许修一个没有 AC 的行为）。\n3. 有检出用例、复现证据、环境信息；缺失时写入 blockers。\n4. 服务锁：同一服务已有 running 的 dev 或 fix 实例时排队，不并行改\n   同一仓库；通过后占用锁，结束由 finalize/调度器释放。\n写 runs/{instance_id}.yaml：stage=fix、issue_id、status=running；\n写 knowledge/pipeline/active/fix.json：instance_id、issue_id、\nrequirement_id、service_id、detected_case；gate 检查从这里读。\nIssue.instance_ids 追加。\n返回 YAML：status、issue、requirement、case、blockers[]。\n禁止：从聊天记录补上下文；猜测复现步骤；直接改代码。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
@@ -20,6 +22,7 @@ tasks:
       target: load
   depends_on:
   - load
+  max_returns: 2
 - id: reproduce
   do: '【sw-fix/reproduce】建立确定性复现
 
@@ -74,6 +77,7 @@ tasks:
   - reproduce
   - rca
   - fix
+  max_returns: 2
 - id: verify-detected
   do: "【sw-fix/verify-detected】重跑检出用例\n\n重跑 Issue.detected_by.case_id 指向的原始失败用例：\n1. 使用用例 asset 的真实命令/集合/浏览器场景执行。\n2. 必须从 fail 变为 pass；保存日志/报告。\n3. 回写该用例 last_run（result/at/evidence/instance_id/commit/\n   ac_revision(s)）。\n4. 仍失败则记录差异并以非零退出结束任务，回到 fix。\n返回 YAML：status、case_id、before、after、evidence。\n禁止：换成另一个用例冒充；跳过原始失败场景。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
   depends_on:
@@ -160,6 +164,7 @@ tasks:
   - guard
   - regression
   - close
+  max_returns: 2
 - id: finalize
   do: '【sw-fix/finalize】记录 G4 并回链需求
 

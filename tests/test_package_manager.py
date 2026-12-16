@@ -65,7 +65,8 @@ def test_build_package_contains_manifest_and_payload(tmp_path: Path) -> None:
     assert "scripts/interactive-init.py" in names
     assert "skills/sw-setup/SKILL.md" in names
     assert "closed_loop/control.py" in names
-    assert "pipeline/templates/01-design.pipeline.yaml" in names
+    assert "pipeline/flows/01-design.yaml" in names
+    assert "pipeline/adapters/dsh.py" in names
     assert "pyproject.toml" in names
     assert ".claude/settings.local.json" not in names
 
@@ -333,7 +334,7 @@ def test_install_dsh_platform_reuses_the_agents_root(tmp_path: Path) -> None:
     assert (target / ".agents" / "skills" / "sw-setup" / "SKILL.md").is_file()
     assert (target / ".agents" / "skills" / "sw-controller" / "SKILL.md").is_file()
     assert not (target / "pipeline" / "pipeline.py").exists()
-    assert (target / "pipeline" / "templates" / "06-change.pipeline.yaml").is_file()
+    assert (target / "pipeline" / "flows" / "06-change.yaml").is_file()
     assert not (target / ".dsh").exists()
     # DSH has no hook file and no Markdown agent-file convention.
     assert not (target / ".claude").exists()

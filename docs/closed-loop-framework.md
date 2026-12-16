@@ -25,7 +25,7 @@
 |---|---|---|
 | 关系逻辑 | trace / issue / change / pipeline 控制面已收口到 [closed_loop](../closed_loop)；旧 skill 脚本和旧 CLI 已删除 | 无（后续只扩展能力契约） |
 | 变更模型 | CHG + revision + dispositions 是唯一变更模型；旧 phase tracker 变更命令已删除 | 无 |
-| 流程写死 skill | `pipeline/templates/*.yaml` 与 `policy.yaml` 已改用能力契约/绑定；导出器按绑定解析为具体 skill | 引擎无关流程 DSL 与 DSH 宿主执行仍待收口 |
+| 流程写死 skill | `pipeline/flows/*.yaml` 是引擎无关 Flow DSL，只引用能力契约；`policy.yaml` owner 也是能力契约；`pipeline/adapters/dsh.py` 是 DSH 编译器 | 无（DSH 运行时调度在 P4） |
 | 模板与规则在 skill 内 | 文档定义转为 Profile；requirements/feature/service/e2e 的领域规则迁入 Rule Pack；模板和结构 validator 留在 skill references 作为 Profile 内容 | document-project 无稳定 section；其余人工检查清单仍待继续迁移 |
 
 现有资产可以复用：
@@ -510,7 +510,8 @@ checked_at: 2026-12-16T08:00:00Z
 closed_loop/                    # 独立内核包：模型、定义解析、规则/门禁、流程校验、运行器、CLI
   builtin/                      # 固定编排原语、基线能力契约
 pipeline/                       # 项目控制面：流程定义、绑定、policy、运行状态
-  flows/                        # 业务编排（替代当前把流程写进 skill 的 do）
+  flows/                        # 引擎无关 Flow DSL
+  adapters/                     # 引擎适配器（DSH 编译）
   bindings.yaml
   policy.yaml
 knowledge/
@@ -533,7 +534,7 @@ docs/
 | P1（已完成） | trace/issue/change/pipeline 的确定性规则直接迁入内核；删除旧脚本、旧命令、旧调用方式 | 旧入口不存在；调用方全部切到内核命令；关系不变量测试通过 |
 | P1.5（已完成） | 用 CHG/revision/dispositions 模型替换旧 phase 变更模型，更新 `sw-change-propagator` | 旧阶段变更命令和模型删除，只保留一套变更语义 |
 | P2（已完成） | 文档定义升级为 Profile；安全/功能/性能规则迁到 Rule Pack；建立检查契约和 finding | requirements/feature-design/service-design/e2e/plan 补齐 evidence_slots（service-design 变体继承 default；document-project 模板为动态 Handlebars，无稳定 section）；service-design 1.1 与 requirements/feature-design/e2e 的领域规则迁入内置 Rule Pack；检查契约、可变检查适配器、section 证据提取均可用 |
-| P3（进行中） | `pipeline` 模板改为流程定义 + 能力绑定；移除模板/policy 中的 skill 名 | 模板/policy 已无 skill 名，能力契约、绑定和 DSH 导出解析已实现；仍使用 DSH 模板规格，引擎无关流程 DSL 与宿主执行待收口 |
+| P3（已完成） | `pipeline` 模板改为流程定义 + 能力绑定；移除模板/policy 中的 skill 名 | `pipeline/flows/*.yaml` 为引擎无关 Flow DSL，无 skill/DSH 字段；能力契约与绑定驱动实现；`pipeline/adapters/dsh.py` 编译为 DSH YAML 模板 |
 | P4 | 接 DSH 适配、服务锁、调度和变更重跑 | DSH 与本地运行器共享同一份流程/契约/绑定 |
 | P5 | 打包分发、安装脚本 | 安装只安装内核和所需适配器；不再安装旧脚本 |
 

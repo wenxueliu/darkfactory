@@ -1,5 +1,7 @@
 name: sw-release
-description: T5 发布：就绪→批准→版本→Notes→回滚→G5→推送
+description: '汇总开发完成度、Issue 闭合、用例通过、变更验证四张清单；有阻塞则报告 并停止；无阻塞时按需升版本号、写 Release Notes、生成回滚方案、提交发布物、 过 G5、人工确认后推送并记录。
+
+  '
 tasks:
 - id: preflight
   do: "【sw-release/preflight】汇总发布就绪清单\n\n只做汇总，不改业务实体。读取 input.params.release_id /\nrequirement_ids / instance_id / dry_run。\n1. 写 knowledge/pipeline/runs/{instance_id}.yaml：stage=release、\n   status=running、release_id、requirement_ids、params 快照。\n2. 写 knowledge/pipeline/active/release.json：instance_id、release_id、\n   requirement_ids、dry_run；gate 检查从这里读。\n3. 对每个 requirement_id 收集：\n   - 未完成开发任务：status not in [done]；\n   - 未闭合 Issue：status not in [closed, duplicate, wontfix]；\n     P0–P2 阻断，P3 只报告；deferred 且有 approval 的列 waived；\n   - 没有新鲜通过结果的 active 用例（last_run.result != pass、\n     ac_revision(s) 不匹配、证据缺失、超过新鲜窗口）；\n   - 未 verified 的 CHG；\n   - revision 不一致的实体；\n   - 需求状态不是 release_ready。\n4. 写 knowledge/releases/{release_id}.yaml 草稿：status=planned、\n   version=null、ownership、workload、readiness、blockers、gates=[]、\n   instance_id。release_id 由调度器分配并作为参数传入。\n返回 YAML：status、readiness、blockers[]、counts。\n禁止：顺手修任何东西；把 P3 当阻断；忽略 stale 实体。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为\
@@ -35,6 +37,7 @@ tasks:
   depends_on:
   - preflight
   - report
+  max_returns: 2
 - id: approve
   do: '【sw-release/approve】发布批准（人工）
 
@@ -151,6 +154,7 @@ tasks:
   - notes
   - rollback-plan
   - commit-release
+  max_returns: 2
 - id: push
   do: "【sw-release/push】打 tag 并推送（人工确认）\n\n先展示将执行的命令、目标分支、tag、commit、远端、回滚方案。\n获得确认后：\n1. 对每个受影响的服务仓库分别创建 annotated tag（版本号），tag 指向\n   commit-release 的 release_commit。\n2. 分别 push 集成分支与 tag 到各自远端；按项目策略决定是否开 PR。\n3. 记录每个仓库的 push 结果、远端、commit、tag。\ndry_run 时只打印命令，不执行。\n失败时不要 force push；保留现场并以非零退出结束。\n返回 YAML：status、repositories[]、pushed。\n禁止：未经确认推送；force push；推送到错误远端。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
   depends_on:

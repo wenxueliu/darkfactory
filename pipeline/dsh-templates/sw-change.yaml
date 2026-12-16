@@ -1,5 +1,7 @@
 name: sw-change
-description: T6 变更：影响闭包→批准→应用→刷新→验证→关闭
+description: '评审一个变更请求，计算需求/设计/任务/用例/Issue 的影响闭包，人工批准后 升 revision、更新文档、冻结/暂停/刷新任务与用例，验证受影响阶段，最后 把 CHG 置为 verified 并清除 change_open。
+
+  '
 tasks:
 - id: load
   do: "【sw-change/load】加载变更请求\n\n读取 knowledge/changes/{change_id}.yaml 与关联需求/任务/用例/Issue。\n1. 校验 CHG 存在且 status in [proposed, approved]；已 verified/rejected\n   则写 blockers，由 load-check 阻止。\n2. 校验 requirement_id/affected 初判、证据、提出人；缺证据则写入\n   blockers。\n3. 写 knowledge/pipeline/runs/{instance_id}.yaml：stage=change、\n   status=running、change_id、requirement_id、params 快照。\n4. 写 knowledge/pipeline/active/change.json：instance_id、change_id、\n   requirement_id；gate 检查从这里读。\n返回 YAML：status、change、requirement、blockers[]。\n禁止：在 load 阶段改任何文档或任务。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
@@ -20,6 +22,7 @@ tasks:
       target: load
   depends_on:
   - load
+  max_returns: 2
 - id: assess
   do: "【sw-change/assess】计算影响闭包\n\n使用 sw-change-propagator 做影响分析：\n1. 从 CHG 的 AC/设计出发，沿 TC → TASK → ISS → REL 求闭包。\n2. 对每个受影响实体判定处置：\n   - done + 不受影响 → freeze/noop；\n   - running + 小改 → pause + refresh（恢复同一任务）；\n   - running + 大改 → pause + invalidate + successor；\n   - ready → refresh；大改则 successor；\n   - case → refresh / retire / noop；\n   - issue → 关联 change_id，不重开。\n3. 把完整 affected、dispositions[]（含 sequence）、revision_after\n   写回 CHG；不要只写初判。\n4. 标出需要复跑的阶段（design/dev/verify）和实例。\n返回 YAML：status、impact、dispositions[]、rerun_stages[]。\n禁止：漏掉间接依赖；把“没查到”当成“不受影响”；自动做语义决策。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
   depends_on:
@@ -70,6 +73,7 @@ tasks:
       target: apply
   depends_on:
   - apply
+  max_returns: 2
 - id: refresh
   do: "【sw-change/refresh】刷新调度与就绪队列\n\n1. 按新的 tasks/index.yaml 重建 dispatch-manifest 和 service_queues。\n2. 被 pause 的服务队列只暂停受影响服务；其他服务继续。\n3. 为 successor 任务分配 ready/proposed 状态；未受影响任务不动。\n4. 把 CHG.status=applying，dispositions 中标为 done 的保留，pending 的\n   列出。\n返回 YAML：status、queues、ready_task_ids[]、pending[]。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
   depends_on:
@@ -109,6 +113,7 @@ tasks:
   - apply
   - refresh
   - verify
+  max_returns: 2
 - id: finalize
   do: '【sw-change/finalize】记录变更闭合
 

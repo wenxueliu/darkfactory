@@ -1,5 +1,7 @@
 name: sw-verify
-description: T3 集成测试：合并→环境→用例→执行→triage→G3
+description: '按需求关联的用例生成/刷新集成用例，执行 L2/L3，采集结果并回写追溯； 失败必须分类为产品缺陷、用例缺陷、环境问题或需求缺口。
+
+  '
 tasks:
 - id: load
   do: "【sw-verify/load】加载需求、任务与用例状态\n\n读取 requirement.yaml、traceability.yaml、tasks/index.yaml、\ntest-cases/index.yaml。\n校验：\n1. 所有属于该需求的开发任务 status in [done]；否则列出未完成\n   任务并写入 blockers，由 load-check 阻止（除非 params.case_ids 是局部回归）。\n2. 需求 revision 与用例/任务记录一致；不一致的实体列出来。\n3. 环境目标、服务版本、commit 范围已确定。\n写 runs/{instance_id}.yaml：stage=verify、status=running；\n写 knowledge/pipeline/active/verify.json：instance_id、requirement_id、\nchange_id、integration_base；gate 检查从这里读。\n把 requirement.status 置为 in_test（局部回归时保持原状态）。\n返回 YAML：status、requirements_revision、task_summary、case_summary、\nblockers[]。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
@@ -20,6 +22,7 @@ tasks:
       target: load
   depends_on:
   - load
+  max_returns: 2
 - id: integrate
   do: "【sw-verify/integrate】合并任务分支到集成分支\n\n把本需求所有 done 任务的 commit 合入各仓库的集成分支\nfeature/{requirement_id}：\n1. 按 tasks/index.yaml 的 task.commits[] 与 service_order 逐个合并\n   （cherry-pick 或 merge，按项目策略）；同时合并该需求未闭合/已闭合\n   Issue 的 fix.commit（T4 的修复），确保修复进入集成分支。\n2. 每个服务一个集成分支；同一服务内严格按 service_order。\n3. 冲突不自动做语义解决：记录冲突文件、双方 commit、上下文，\n   返回 BLOCKED，交给冲突修复任务或人工。\n4. 记录每个仓库的 integration_commit，并确认它包含全部任务 commit。\n5. 不 push 远端；发布阶段再推。\n返回 YAML：status、repos[]、integration_commits[]、conflicts[]。\n禁止：丢弃任务 commit；用 ours/theirs 盲目解决；跳过某个服务。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
   depends_on:
@@ -124,6 +127,7 @@ tasks:
   - ui
   - collect
   - triage
+  max_returns: 2
 - id: finalize
   do: '【sw-verify/finalize】记录 G3 并链接失败单
 

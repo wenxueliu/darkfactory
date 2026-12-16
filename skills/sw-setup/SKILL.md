@@ -162,7 +162,7 @@ unverified archive.
 │   ├── capabilities.yaml
 │   ├── bindings.yaml
 │   ├── contracts/
-│   ├── templates/
+│   ├── flows/
 │   ├── examples/
 │   └── README.md
 ├── _context/{config.yaml,config.user.yaml}
@@ -190,7 +190,9 @@ python3 -m closed_loop control --help
 python3 -m closed_loop control dispatch --requirement REQ-... --json
 ```
 
-The files under `pipeline/templates/` are **source specs**, not DSH templates.
+The files under `pipeline/flows/` are **engine-neutral flow definitions**. The DSH adapter
+(`pipeline/adapters/dsh.py`) compiles them into DSH templates; the generated YAML drafts
+live under `pipeline/dsh-templates/`.
 Creating the runnable `sw-design`/`sw-develop`/`sw-verify`/`sw-fix`/
 `sw-release`/`sw-change` pipelines is a DSH host operation
 (`sop_template preview` then `create`) and is intentionally separate from

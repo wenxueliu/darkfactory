@@ -200,7 +200,8 @@ commit 和用例绑定。
 │   ├── capabilities.yaml             # 能力契约
 │   ├── bindings.yaml                 # 能力实现绑定
 │   ├── contracts/                    # 七类实体 schema
-│   └── templates/                    # 模板源规格（发布到 DSH 宿主）
+│   ├── flows/                        # 引擎无关流程定义
+│   └── adapters/                     # 引擎适配器（DSH 编译）
 └── knowledge/                        # 实体与运行状态
     ├── requirements/
     │   └── REQ-20261213-001/
@@ -252,7 +253,7 @@ commit 和用例绑定。
 | 证据路径必须是相对项目根的真实文件 | 门禁检查文件存在与时间戳 |
 | `tasks.yaml` 是派生聚合 | 权威源是 `tasks/{TASK}.yaml`；聚合只为兼容旧执行器 |
 
-契约文件见 [`contracts/`](contracts/)，六条模板规格见 [`templates/`](templates/)，
+契约文件见 [`contracts/`](contracts/)，六条流程定义见 [`flows/`](flows/)，
 控制面命令契约见 [`commands.md`](commands.md)，完整走查见
 [`examples/README.md`](examples/README.md)。
 
@@ -1028,7 +1029,8 @@ finished_at: ...
 │   ├── capabilities.yaml    # 能力契约
 │   ├── bindings.yaml        # 能力实现绑定
 │   ├── contracts/           # 校验用 schema
-│   └── templates/           # 模板源规格（发布到 DSH 宿主）
+│   ├── flows/               # 引擎无关流程定义
+│   └── adapters/            # 引擎适配器（DSH 编译）
 └── knowledge/               # 实体与运行记录
 ```
 
@@ -1036,7 +1038,7 @@ finished_at: ...
 - 控制面 CLI 属于内核 `closed_loop`，通过 `python3 -m closed_loop control` 调用，
   不依赖某个 skill 的私有目录；
 - 六条模板通过 `sop_template`发布到 DSH 宿主，模板里的命令按项目根解析；
-- 模板源规格只引用 `{{capability:id@version}}` token，不写 skill 名；导出 DSH 模板时由
+- 流程定义只引用 `{{capability:id@version}}` token，不写 skill 名；DSH 适配器编译时由
   `pipeline/capabilities.yaml` + `pipeline/bindings.yaml` 解析为具体实现；
 - 升级契约时先升 `policy_version`，再迁移实体；已发布模板追加版本，不原地改。
 

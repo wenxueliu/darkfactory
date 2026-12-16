@@ -39,12 +39,26 @@ class CapabilityContract:
 
 @dataclass(frozen=True)
 class WorkflowNode:
-    """One node in a business workflow."""
+    """One node in a business workflow.
+
+    ``uses`` is the primary capability slot for simple workflows. Richer flows
+    may instead declare a ``capabilities`` list plus an engine-neutral
+    ``instruction`` and/or checks. Inline instruction/check nodes have no domain
+    capability and are executed by the engine's agent runtime.
+    """
 
     id: str
-    uses: str
+    uses: str = ""
     needs: tuple[str, ...] = ()
     inputs: Mapping[str, Any] = field(default_factory=dict)
+    title: str = ""
+    instruction: str = ""
+    capabilities: tuple[str, ...] = ()
+    output: str | None = None
+    human: bool = False
+    retry: Mapping[str, Any] = field(default_factory=dict)
+    checks: tuple[Mapping[str, Any], ...] = ()
+    max_returns: int | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +69,14 @@ class Workflow:
     version: int
     title: str
     nodes: tuple[WorkflowNode, ...]
+    description: str = ""
+    stage: str = ""
+    owner: str = ""
+    consumes: tuple[str, ...] = ()
+    produces: tuple[str, ...] = ()
+    gates: tuple[str, ...] = ()
+    human_gates: tuple[str, ...] = ()
+    params: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,7 @@
 name: sw-design
-description: T1 设计：需求澄清→设计→拆分→materialize→G1
+description: '把一条需求变成通过 G1 的设计包和一组可独立执行的开发任务；最后一步只 生成任务与派发清单，不直接启动开发实例。
+
+  '
 tasks:
 - id: bind
   do: "【sw-design/bind】绑定实例与输入快照\n\n你是黑灯工厂 T1 设计模板的入口任务。\n读取 input.params.requirement_id / instance_id / change_id。\n1. 校验 knowledge/requirements/{requirement_id}/requirement.md 与\n   requirement.yaml 存在，且 revision 一致；不一致写入 blockers，由 bind-check 阻止。\n2. 校验 knowledge/service-registry.yaml 存在，记录 service_scope 与\n   每个服务的 local_path。\n3. 记录 git HEAD sha、当前分支、模板 ID/version。\n4. 写 knowledge/pipeline/runs/{instance_id}.yaml（若调度器已写则合并，\n   不要覆盖 engine_run_id）：stage=design、status=running、params 快照。\n5. 写 knowledge/pipeline/active/design.json：instance_id、requirement_id、\n   change_id、requirement_revision、started_at；gate 检查从这里读。\n6. 若 change_id 非空，读取 knowledge/changes/{change_id}.yaml，确认\n   status=approved；未批准则写入 blockers，由 bind-check 阻止继续。\n返回 YAML：status、requirement_revision、services[]、git、blockers[]。\n禁止：修改需求、设计、任务文件；猜测缺失输入。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
@@ -20,6 +22,7 @@ tasks:
       target: bind
   depends_on:
   - bind
+  max_returns: 2
 - id: clarify
   do: "【sw-design/clarify】需求澄清与价值判定\n\n使用 sw-requirements-clarifier 技能澄清需求，使用 sw-value-judgment\n做价值判断。只处理 input.params.requirement_id。\n1. 读取 requirement.md/requirement.yaml 与 bind 的输出。\n2. 按渐进澄清流程补齐目标、边界、非目标、AC；每条 AC 必须可观察、\n   可验收，并标注所需测试层（L1_UT/L2_API/L3_UI）。\n3. 把未决问题写入 requirement.yaml.open_questions[]；blocking=true 的\n   问题必须在人工门得到回答，不能带着问题进入设计。\n4. 更新 requirement.yaml：status 保持 clarifying、\n   revision（仅当内容实质变化）、ownership/workload。\n5. 若价值判断为 P3 或不做，写 decision 并返回 STOP。\n返回 YAML：status、open_questions[]、blocking_count、acs[]、decision。\n禁止：写设计文档；写代码；把“表面清楚”当作“已澄清”。\n\n运行参数从 `input.params` 读取；文中 `{xxx}` 或 `{{xxx}}` 是规格占位，替换为 `input.params.xxx`，DSH 不会自动渲染。不要只复述规格。"
   depends_on:
@@ -84,6 +87,7 @@ tasks:
   - materialize
   - design
   - decompose
+  max_returns: 2
 - id: finalize
   do: '【sw-design/finalize】记录 G1 并推进需求状态
 
