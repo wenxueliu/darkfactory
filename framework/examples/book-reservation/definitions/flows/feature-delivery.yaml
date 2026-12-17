@@ -1,0 +1,78 @@
+apiVersion: closed_loop.flow/v1
+kind: Flow
+id: book-reservation
+version: 1
+title: 图书预约端到端交付
+description: 一条最小但完整的软件交付流程：需求澄清 → 服务设计 → 实现与单测 → 验证 → 发布。
+# 本示例用本地 command 适配器，每个节点只声明一个 uses 能力。
+# 如果后续交给 DSH/agent 引擎执行，可以在节点上加 instruction（用
+# {{capability:id@version}} 引用能力）、checks、human、max_returns 等字段，
+# 写法见 ../../pipeline/flows/。为兼容运行时注册表，这里使用框架已有的
+# stage 值 dev；若按内建五段拆成多条流程，则每条流程使用自己的 stage。
+stage: dev
+consumes:
+  - REQ-*
+produces:
+  - knowledge/requirements/{requirement_id}/requirement.yaml
+  - knowledge/requirements/{requirement_id}/design/design.yaml
+  - services/reservation-service/reservation_service/__init__.py
+  - knowledge/evidence/unittest.log
+  - knowledge/releases/{release_id}.yaml
+gates:
+  - G1_design
+  - G2_delivery
+params:
+  type: object
+  required:
+    - instance_id
+    - requirement_id
+    - release_id
+  properties:
+    instance_id:
+      type: string
+      pattern: ^INST-DEV-[0-9]{8}-[0-9]{3}$
+    requirement_id:
+      type: string
+      pattern: ^REQ-[0-9]{8}-[0-9]{3}$
+    release_id:
+      type: string
+      pattern: ^REL-[0-9]{8}-[0-9]{3}$
+nodes:
+  - id: clarify
+    title: 需求澄清（discovery.clarify@1）
+    uses: discovery.clarify@1
+    output: knowledge/requirements/{{requirement_id}}/requirement.yaml
+    retry:
+      max_attempts: 1
+
+  - id: design
+    title: 服务设计（design.service@1）
+    uses: design.service@1
+    needs:
+      - clarify
+    output: knowledge/requirements/{{requirement_id}}/design/design.yaml
+
+  - id: implement
+    title: 实现与单元测试（code.implement@1）
+    uses: code.implement@1
+    needs:
+      - design
+    output: services/reservation-service/reservation_service/__init__.py
+
+  - id: verify
+    title: 自动化测试验证（test.verify@1）
+    uses: test.verify@1
+    needs:
+      - implement
+    with:
+      service_dir: services/reservation-service
+    retry:
+      max_attempts: 2
+      backoff_ms: 100
+
+  - id: release
+    title: 生成发布记录（release.manage@1）
+    uses: release.manage@1
+    needs:
+      - verify
+    output: knowledge/releases/{{release_id}}.yaml

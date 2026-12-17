@@ -259,7 +259,9 @@ commit 和用例绑定。
 
 契约文件见 [`contracts/`](contracts/)，六条流程定义见 [`flows/`](flows/)，
 控制面命令契约见 [`commands.md`](commands.md)，完整走查见
-[`examples/README.md`](examples/README.md)。
+[`examples/README.md`](examples/README.md)。想从零定义自己的业务场景
+（自定义能力、流程、物料、规则，而不是使用本内置流水线），见
+[`../examples/README.md`](../examples/README.md)。
 
 ---
 

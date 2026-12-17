@@ -1,0 +1,63 @@
+# 本案例自己的规则包。
+#
+# 规则只声明"应该满足什么"和用哪些证据位判断，不绑定检查实现。
+# applies_to 按工件类型筛选规则包；applies_when 按工件字段判断是否适用。
+# evidence_slots 是工件内的字段路径（点号分隔），字段缺失或为空即判失败。
+rule_packs:
+  - id: book-reservation.requirements
+    version: 1
+    title: 图书预约需求规则
+    applies_to:
+      - requirement
+    rules:
+      - id: RES-REQ-01
+        statement: 每条验收标准都要可观察，并至少映射到一个验证层
+        severity: error
+        evidence_slots:
+          - acceptance_criteria
+
+      - id: RES-REQ-02
+        statement: 需求必须明确列出非目标，避免范围失控
+        severity: error
+        evidence_slots:
+          - non_goals
+
+      - id: RES-REQ-03
+        statement: 涉及并发的需求必须说明并发与一致性策略
+        severity: error
+        applies_when:
+          concurrency: true
+        evidence_slots:
+          - concurrency_policy
+
+      - id: RES-REQ-04
+        statement: 跨服务需求必须给出服务拓扑与跨服务契约
+        severity: error
+        applies_when:
+          multi_service: true
+        evidence_slots:
+          - service_topology
+
+  - id: book-reservation.design
+    version: 1
+    title: 图书预约设计规则
+    applies_to:
+      - design
+    rules:
+      - id: RES-DESIGN-01
+        statement: 每条验收标准都必须映射到设计章节和验证方式
+        severity: error
+        evidence_slots:
+          - acceptance_mapping
+
+      - id: RES-DESIGN-02
+        statement: 设计必须给出错误码、触发条件和处理方式
+        severity: error
+        evidence_slots:
+          - error_handling
+
+      - id: RES-DESIGN-03
+        statement: 设计必须说明可执行的验证命令
+        severity: warning
+        evidence_slots:
+          - test_plan.command

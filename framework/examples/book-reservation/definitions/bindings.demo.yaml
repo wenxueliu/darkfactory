@@ -1,0 +1,34 @@
+# 本地演示绑定：把能力契约绑定到项目内的确定性脚本适配器。
+#
+# 适配器命令在工作目录（workspace）下执行，stdin/stdout 是 JSON 协议，
+# 协议细节见 adapters/README.md。
+bindings:
+  - capability: discovery.clarify@1
+    adapter:
+      type: command
+      command: [python3, adapters/clarify.py]
+      timeout_seconds: 60
+
+  - capability: design.service@1
+    adapter:
+      type: command
+      command: [python3, adapters/design.py]
+      timeout_seconds: 60
+
+  - capability: code.implement@1
+    adapter:
+      type: command
+      command: [python3, adapters/implement.py]
+      timeout_seconds: 120
+
+  - capability: test.verify@1
+    adapter:
+      type: command
+      command: [python3, adapters/verify.py]
+      timeout_seconds: 180
+
+  - capability: release.manage@1
+    adapter:
+      type: command
+      command: [python3, adapters/release.py]
+      timeout_seconds: 60

@@ -17,6 +17,7 @@ framework/
 │   ├── pyproject.toml          # harness-document-contracts
 │   └── document_contracts/     # artifact profiles and document contracts
 ├── pipeline/                   # default project control-plane template
+├── examples/                   # runnable, customizable end-to-end examples
 ├── install.py                  # framework installer (kernel + runtime + pipeline)
 └── tests/                      # framework tests
 ```
@@ -69,6 +70,22 @@ python3 -m closed_loop_runtime lock status ...
 
 The DSH adapter and its host-bridge protocol live in
 [pipeline/adapters](pipeline/adapters/README.md).
+
+## Examples
+
+`examples/` contains concrete end-to-end cases you can run and copy to build your
+own business scenario. Start with the [examples index](examples/README.md):
+
+```bash
+python3 framework/examples/book-reservation/run_example.py --output /tmp/book-reservation-demo
+```
+
+The book-reservation case demonstrates capability contracts, a custom Flow,
+bindings (local command adapters and a skill binding reference), Rule Packs,
+a project gate policy, and generated requirement/design/code/test/release
+artifacts. It uses only command adapters, so it runs without an LLM, a skill
+pack, or a DSH host; see [its README](examples/book-reservation/README.md) for
+the walkthrough and customization guide.
 
 ## Tests
 

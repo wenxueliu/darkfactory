@@ -24,3 +24,20 @@ def test_root_installer_only_composes_skills_and_framework(tmp_path: Path) -> No
     assert not (REPO_ROOT / "closed_loop_runtime").exists()
     assert not (REPO_ROOT / "document_contracts").exists()
     assert not (REPO_ROOT / "pipeline").exists()
+
+
+def test_example_skill_bindings_reference_existing_pack_skills() -> None:
+    from closed_loop.definitions import load_bindings
+
+    bindings = load_bindings(
+        FRAMEWORK_ROOT
+        / "examples"
+        / "book-reservation"
+        / "definitions"
+        / "bindings.skills.yaml"
+    )
+    skills = {path.name for path in (REPO_ROOT / "skills").iterdir() if path.is_dir()}
+    assert bindings
+    for binding in bindings:
+        assert binding.adapter.type == "skill"
+        assert binding.adapter.name in skills

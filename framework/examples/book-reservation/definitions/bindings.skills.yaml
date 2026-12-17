@@ -1,0 +1,31 @@
+# 生产参考绑定：同一份能力契约改绑到 skill 适配器。
+#
+# 这些 skill 由仓库根目录的 skill pack 提供；要通过 DSH/skill 引擎执行，
+# 需要框架的引擎适配器（例如 pipeline/adapters/dsh.py）。本地 runner 不能
+# 直接执行 skill 类型的绑定，因此这个文件用于对照和切换，不用于
+# run_example.py 的本地演示。
+bindings:
+  - capability: discovery.clarify@1
+    adapter:
+      type: skill
+      name: sw-requirements-clarifier
+
+  - capability: design.service@1
+    adapter:
+      type: skill
+      name: sw-service-designer
+
+  - capability: code.implement@1
+    adapter:
+      type: skill
+      name: sw-tdd-agent
+
+  - capability: test.verify@1
+    adapter:
+      type: skill
+      name: sw-integration-tester
+
+  - capability: release.manage@1
+    adapter:
+      type: skill
+      name: sw-delivery-manager
